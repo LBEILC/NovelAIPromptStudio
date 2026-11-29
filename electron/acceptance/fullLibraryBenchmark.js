@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { harness } from './harness.js';
 import { importLibraryFiles } from '../importer.js';
-import { diskBytes } from '../../scripts/library-benchmark/fixture.mjs';
 
 export async function runFullLibraryBenchmark({
   app,
@@ -12,6 +11,7 @@ export async function runFullLibraryBenchmark({
   createWindow,
   assetsDirectory,
 }) {
+  const { diskBytes } = await import('../../scripts/library-benchmark/fixture.mjs');
   preferences.completeOnboarding(app.getVersion());
   const window = createWindow();
   const loaded = new Promise((resolve) => window.webContents.once('did-finish-load', resolve));

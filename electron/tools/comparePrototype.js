@@ -5,10 +5,10 @@ import { BrowserWindow, nativeTheme } from 'electron';
 import sharp from 'sharp';
 import { createPromptDocument } from '../../src/lib/promptDocument.ts';
 import { hasImageName } from '../../src/lib/imageNaming.js';
-import { modelDisplayName } from '../../src/library/presentation.ts';
 
 // Both windows use disposable screenshot data; the reference is loaded locally.
 export async function comparePrototype({ app, window, h, invoke, cli }) {
+  const { modelDisplayName } = await import('../../src/library/presentation.ts');
   const root = app.getAppPath();
   const output = path.join(root, '.codex-runs', 'compare');
   await fs.mkdir(output, { recursive: true });

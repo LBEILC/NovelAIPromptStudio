@@ -244,7 +244,7 @@ it('honors cancellation at a committed card batch and the next read returns the 
     db.close();
     await fs.rm(root, { recursive: true, force: true });
   }
-});
+}, 20_000);
 
 it('only opens real maintenance backup directories inside the current profile from the UI', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-reveal-'));

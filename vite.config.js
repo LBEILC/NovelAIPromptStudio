@@ -4,7 +4,15 @@ import { bundledMiSans } from './scripts/font-vite.mjs';
 
 export default defineConfig({
   base: './',
-  test: { exclude: ['**/node_modules/**', '**/.git/**', '**/.codex-runs/**', '**/release/**'] },
+  test: {
+    exclude: [
+      '**/node_modules/**',
+      '**/.git/**',
+      '**/.codex-runs/**',
+      '**/release/**',
+      '**/out/**',
+    ],
+  },
   plugins: [react(), bundledMiSans()],
   server: {
     host: '127.0.0.1',

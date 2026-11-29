@@ -3,7 +3,6 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { clipboard } from 'electron';
 import { rawClipboardFormatForImage } from '../assetFiles.js';
-import { createStealthImage } from '../fixtures/stealthImage.js';
 import { pauseFileRead } from './readGate.js';
 
 export async function libraryImportExtras({ h, database, doubles, mode, files, reduced, click }) {
@@ -19,6 +18,7 @@ export async function libraryImportExtras({ h, database, doubles, mode, files, r
     'once',
   );
   const prompt = `paper lighthouse, variation ${Number(reduced)}`;
+  const { createStealthImage } = await import('../fixtures/stealthImage.js');
   const webp = await createStealthImage({ Comment: JSON.stringify({ prompt, seed: 37 }) })
     .webp()
     .toBuffer();

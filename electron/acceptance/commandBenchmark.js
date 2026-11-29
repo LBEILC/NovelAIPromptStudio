@@ -1,7 +1,6 @@
 import { selectGalleryGrouping } from './galleryView.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { project } from '../../scripts/data-layer/fixture.mjs';
 import { createWorkbenchFixtures } from './workbenchFixtures.js';
 import { harness } from './harness.js';
 import { settleLayout } from './layout.js';
@@ -9,6 +8,7 @@ import { pointer, center } from './interactions.js';
 
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 export async function runCommandBenchmark({ mode, database, createWindow, preferences, doubles }) {
+  const { project } = await import('../../scripts/data-layer/fixture.mjs');
   preferences.saveAppearanceSettings({ themeMode: 'light', motion: 'full' });
   const files = await createWorkbenchFixtures(path.join(mode.root, 'fixtures'));
   // The same 010a fixture, including large metadata and 59 tags per image.
