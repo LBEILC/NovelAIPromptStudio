@@ -124,7 +124,12 @@ export async function settingsGenerationChecks({
       preferences.relayKey() === 'acceptance-token-second',
   );
   await pickPreset(firstHost);
-  await h.until(() => relay().slot === 'custom', '第一个自定义站已切回');
+  await h.until(
+    async () =>
+      relay().slot === 'custom' &&
+      (await evaluate('!document.querySelector(\'[aria-label="中转站 Key"]\')')),
+    '第一个自定义站已切回并退出密钥编辑',
+  );
   await check(
     '切回第一个自定义站直接使用原 Key',
     async () =>
@@ -181,7 +186,7 @@ export async function settingsGenerationChecks({
     await wait('!document.querySelector(\'[aria-label="中转站 Key"]\')');
     await check(`切到 ${name} 无需重填且使用独立 Key`, () => preferences.relayKey() === key);
   }
-  await wait('document.body.innerText.includes("这个 Key 已用")');
+  await wait('document.body.innerText.includes("此 Key 已用")');
   await check('中转站用量查询显示额度', 'document.body.innerText.includes("额度")');
   await h.select('连接方式', previousConnection.connection === 'relay' ? '中转站' : 'NovelAI 官方');
   await wait('!document.querySelector(\'[aria-label="中转站地址"]\')');
@@ -191,7 +196,7 @@ export async function settingsGenerationChecks({
   await check('取消更换不改变已保存令牌', () => preferences.novelAIToken() === 'acceptance-token');
   generationService.state.tier = 0;
   await invoke('account.refresh');
-  await wait('document.body.innerText.includes("未订阅 · 每次生成都要花 Anlas")');
+  await wait('document.body.innerText.includes("未订阅 · 每次生成均消耗 Anlas")');
   await check(
     '未订阅显示按次付费说明且不显示免费用量',
     '!document.querySelector(\'[aria-label="V5 免费用量"]\')',
@@ -202,7 +207,7 @@ export async function settingsGenerationChecks({
   await wait('document.body.innerText.includes("已用 100%")');
   await check(
     '订阅用量耗尽仍显示实际用量和付费说明',
-    '!!document.querySelector(\'[aria-label="V5 免费用量"]\') && document.body.innerText.includes("用完后 V5 的生成要花 Anlas")',
+    '!!document.querySelector(\'[aria-label="V5 免费用量"]\') && document.body.innerText.includes("用完后 V5 生成将消耗 Anlas")',
   );
   await invoke('settings.generation.save', {
     continuous: false,

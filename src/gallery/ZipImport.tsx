@@ -139,7 +139,7 @@ export function ZipImport({
         <p>
           <span className="mono selectable">{s?.archives.map((a) => a.name).join('、')}</span> ·{' '}
           {entries.length} 张图片
-          {dup ? `，其中 ${dup} 张已在图片库里` : ''}
+          {dup ? `，其中 ${dup} 张已在图片库中` : ''}
           {s && !s.previewComplete && (
             <span className="zload">
               {' '}
@@ -153,7 +153,7 @@ export function ZipImport({
           </p>
         )}
         <div className="row zbar">
-          <span className="help">已选 {active.length} 张 · 拖动可以框选，Shift 连选</span>
+          <span className="help">已选 {active.length} 张 · 拖动可框选，按住 Shift 可连续选择</span>
           <span className="sp" />
           <button
             className="btn quiet sm"
@@ -200,7 +200,7 @@ export function ZipImport({
                     className="ztile dup"
                     style={{ '--r': r.toFixed(4) } as React.CSSProperties}
                     data-tip={
-                      e.duplicate ? '内容相同的图片已经在图片库里，导入时跳过' : e.previewError
+                      e.duplicate ? '内容相同的图片已在图片库中，导入时跳过' : e.previewError
                     }
                   >
                     <Thumb src={src} />

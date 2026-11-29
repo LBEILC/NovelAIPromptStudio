@@ -125,6 +125,10 @@ export function createGenerationStorage(directory, { delay = 250, log = console.
     await fs.rename(`${file}.tmp`, file);
     cached = strings;
     // Only collect after the referencing queue has been atomically committed.
+    if (
+      (await fs.readdir(directory)).some((name) => /^generation-queue\.broken-.*\.json$/.test(name))
+    )
+      return compact;
     for (const name of await fs.readdir(assets))
       if (
         /^[a-f0-9]{64}\.txt(?:\.tmp)?$/.test(name) &&

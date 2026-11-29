@@ -111,7 +111,7 @@ export function useWorkbenchAnnotations({
     if (result.ai_count)
       showToast(`已整理 ${entries.length} 个 Tag，其中 ${result.ai_count} 个由 AI 补全`);
     else if (result.unresolved_count)
-      showToast(`已用内置词典整理，还有 ${result.unresolved_count} 个 Tag 没有译文或分类`);
+      showToast(`已用内置词典整理，另有 ${result.unresolved_count} 个 Tag 暂无译文或分类`);
     else showToast(`已用内置词典整理 ${entries.length} 个 Tag`);
   };
   return { translateWorkbenchTags, updateWorkbenchProject };

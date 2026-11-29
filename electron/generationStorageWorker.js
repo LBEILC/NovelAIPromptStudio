@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { parentPort, workerData } from 'node:worker_threads';
 import { createGenerationStorage, recentJobs } from './generationStorage.js';
 
@@ -16,10 +17,11 @@ try {
     )
       throw new Error('Invalid generation queue');
   } catch (error) {
+    if (error.code && error.code !== 'ENOENT') throw error;
     if (error.code !== 'ENOENT') {
-      const broken = path.join(directory, `generation-queue.broken-${Date.now()}.json`);
+      const broken = path.join(directory, `generation-queue.broken-${randomUUID()}.json`);
       await fs.rename(file, broken);
-      warning = `Generation queue preserved at ${broken}: ${error.message}`;
+      warning = 'Generation queue and attachments preserved for recovery';
     }
     jobs = [];
   }
@@ -41,7 +43,7 @@ try {
     })),
     100,
   );
-  const compact = await createGenerationStorage(directory).write(jobs);
+  const compact = warning ? [] : await createGenerationStorage(directory).write(jobs);
   parentPort.postMessage({ jobs: compact, warning });
 } catch (error) {
   parentPort.postMessage({ error: error.message });

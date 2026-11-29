@@ -280,7 +280,7 @@ it('repairs fingerprints with the same semantics as full hydration for legacy an
   expect(api.backfillPromptFingerprints()).toBe(0);
 });
 
-it('retains rebuilt cards across startup when only modern fingerprint markers remain', async () => {
+it('clears verified modern fingerprint markers and retains rebuilt cards across startup', async () => {
   const directory = temporary();
   let api = await open(directory);
   api.insertProject(sample(0));
@@ -289,7 +289,7 @@ it('retains rebuilt cards across startup when only modern fingerprint markers re
   edit(directory, (raw) => {
     expect(
       raw.prepare("SELECT value FROM app_meta WHERE key = 'prompt_fingerprints_dirty:p0'").get(),
-    ).toBeTruthy();
+    ).toBeUndefined();
     expect(
       raw.prepare("SELECT value FROM app_meta WHERE key = 'library_cards_dirty:p0'").get(),
     ).toBeUndefined();
@@ -1139,4 +1139,142 @@ it('keeps version ownership and trash membership current with incremental refres
   api.updateProjects(['p1'], { deleted: false });
   expect((await read()).find((item) => item.id === 'p1')).toEqual(card);
   expect(await read('trash')).toEqual([]);
+});
+
+it('backs up a corrupt nested payload once and rebuilds only that row', async () => {
+  const directory = temporary();
+  let api = await open(directory);
+  api.insertProject(sample(0));
+  api.insertProject(sample(1));
+  const before = await api.loadLibraryCards();
+  api.close();
+  const damaged = edit(directory, (db) => {
+    const p = JSON.parse(
+      db.prepare("SELECT payload FROM library_card_cache WHERE project_id='p0'").get().payload,
+    );
+    p.card.search_prompts = '{}';
+    const raw = JSON.stringify(p);
+    db.prepare("UPDATE library_card_cache SET payload=? WHERE project_id='p0'").run(raw);
+    db.exec(
+      "CREATE TRIGGER keep_healthy BEFORE DELETE ON library_card_cache WHEN OLD.project_id='p1' BEGIN SELECT RAISE(ABORT,'healthy card'); END",
+    );
+    return raw;
+  });
+  api = await open(directory);
+  expect(await api.loadLibraryCards()).toEqual(before);
+  expect(api.cardHealth().repairedCards).toBe(1);
+  const backup = fs.readdirSync(directory).filter((n) => n.startsWith('studio.pre-card-repair-'));
+  expect(backup).toHaveLength(1);
+  const copy = new DatabaseSync(path.join(directory, backup[0]), { readOnly: true });
+  try {
+    expect(
+      copy.prepare("SELECT payload FROM library_card_cache WHERE project_id='p0'").get().payload,
+    ).toBe(damaged);
+  } finally {
+    copy.close();
+  }
+  api.close();
+  api = await open(directory);
+  expect(await api.loadLibraryCards()).toEqual(before);
+  expect(api.cardHealth().repairedCards).toBe(0);
+});
+it('preserves malformed source bytes and serves healthy cards across repeated reads', async () => {
+  const directory = temporary();
+  let api = await open(directory);
+  api.insertProject(sample(0));
+  api.insertProject(sample(1));
+  api.close();
+  const raw = '{"characters":{}}';
+  edit(directory, (db) =>
+    db
+      .prepare("UPDATE generation_metadata SET prompt_structure_json=? WHERE project_id='p0'")
+      .run(raw),
+  );
+  api = await open(directory);
+  for (let i = 0; i < 2; i++)
+    expect((await api.loadLibraryCards()).map((card) => card.id)).toEqual(['p1']);
+  expect(api.cardHealth()).toMatchObject({ invalidStructures: 1, skippedCards: 1 });
+  api.nsfw.setWords(['test']);
+  expect(
+    edit(
+      directory,
+      (db) =>
+        db
+          .prepare("SELECT prompt_structure_json FROM generation_metadata WHERE project_id='p0'")
+          .get().prompt_structure_json,
+    ),
+  ).toBe(raw);
+});
+
+it('resumes only the uncommitted fingerprint batch after a database error', async () => {
+  const directory = temporary();
+  const api = await open(directory);
+  for (let i = 0; i < 70; i++)
+    api.insertProject({
+      id: 'resume' + String(i).padStart(2, '0'),
+      tags: [],
+      metadata: {},
+      prompt_structure: {},
+    });
+  api.close();
+  edit(directory, (db) =>
+    db.exec(`UPDATE projects SET prompt_fingerprint='stale';
+    CREATE TRIGGER interrupt_batch BEFORE UPDATE OF prompt_fingerprint ON projects WHEN OLD.id='resume68'
+    BEGIN SELECT RAISE(ABORT,'interrupted'); END`),
+  );
+  await expect(open(directory)).rejects.toThrow('interrupted');
+  edit(directory, (db) => {
+    expect(
+      db
+        .prepare("SELECT count(*) AS n FROM app_meta WHERE key GLOB 'prompt_fingerprints_dirty:*'")
+        .get().n,
+    ).toBe(6);
+    db.exec('DROP TRIGGER interrupt_batch');
+  });
+  const resumed = await open(directory);
+  expect(resumed.backfillPromptFingerprints()).toBe(0);
+  expect(
+    edit(
+      directory,
+      (db) =>
+        db.prepare("SELECT count(*) AS n FROM projects WHERE prompt_fingerprint='stale'").get().n,
+    ),
+  ).toBe(0);
+});
+
+it('keeps a corrupt row when its snapshot cannot be verified and never retries on hot reads', async () => {
+  const directory = temporary();
+  let api = await open(directory);
+  api.insertProject(sample(0));
+  api.insertProject(sample(1));
+  await api.loadLibraryCards();
+  api.close();
+  edit(directory, (db) =>
+    db.exec("UPDATE library_card_cache SET payload='invalid' WHERE project_id='p1'"),
+  );
+  api = await open(directory);
+  const original = DatabaseSync.prototype.prepare;
+  let attempts = 0;
+  const spy = vi.spyOn(DatabaseSync.prototype, 'prepare').mockImplementation(function (sql) {
+    if (sql === 'VACUUM INTO ?') {
+      attempts++;
+      throw Error('synthetic backup failure');
+    }
+    return original.call(this, sql);
+  });
+  try {
+    expect((await api.loadLibraryCards()).map((c) => c.id)).toEqual(['p0']);
+    expect((await api.loadLibraryCards()).map((c) => c.id)).toEqual(['p0']);
+    expect(attempts).toBe(1);
+    expect(api.cardHealth().skippedCards).toBe(1);
+    expect(
+      edit(
+        directory,
+        (db) =>
+          db.prepare("SELECT payload FROM library_card_cache WHERE project_id='p1'").get().payload,
+      ),
+    ).toBe('invalid');
+  } finally {
+    spy.mockRestore();
+  }
 });

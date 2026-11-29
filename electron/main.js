@@ -1,3 +1,5 @@
+import { createLibraryMaintenance, workbenchOriginalPaths } from './libraryMaintenance.js';
+import { createCardSync } from './cardSync.js';
 import { createBackupManager } from './backup.js';
 import { createLibraryExport } from './libraryExport.js';
 import { createFolderImporter } from './folderImport.js';
@@ -140,6 +142,7 @@ let permanentDeletionActive = false;
 let workbenchTemporaryDirectory;
 let workbenchTemporaryCleanup;
 let commandRuntime;
+let maintenance;
 let quitPrepared = false;
 let quitPreparing;
 let quitRequested = false;
@@ -164,7 +167,7 @@ function requestQuit() {
 async function prepareQuit() {
   quitRequested = true;
   if (!quitPreparing)
-    quitPreparing = commandRuntime.flush().then(() => {
+    quitPreparing = Promise.all([maintenance?.close(), commandRuntime.flush()]).then(() => {
       quitPrepared = true;
     });
   try {
@@ -270,7 +273,10 @@ async function syncTitleBarOverlay(window) {
   }
 }
 
+let firstWindowPhase;
 function createWindow(captureState = null) {
+  firstWindowPhase?.();
+  firstWindowPhase = undefined;
   const { width: workAreaWidth, height: workAreaHeight } = screen.getPrimaryDisplay().workAreaSize;
   const defaultWidth = Math.min(1720, Math.max(960, workAreaWidth - 16));
   const defaultHeight = Math.min(1040, Math.max(680, workAreaHeight - 16));
@@ -439,15 +445,36 @@ app.whenReady().then(async () => {
   else Menu.setApplicationMenu(null);
   if (process.platform === 'darwin' && app.dock) app.dock.setIcon(appIconPath);
   const dataDirectory = path.join(app.getPath('userData'), 'data');
+  const startupLog = path.join(app.getPath('userData'), 'startup-diagnostics.log');
+  let phaseStart = performance.now();
+  let phase = 'ready';
+  const startupPhase = (next) => {
+    const elapsed = Math.round(performance.now() - phaseStart);
+    console.info('[startup]', phase, elapsed, 'ms', next);
+    try {
+      fs.writeFileSync(startupLog, JSON.stringify({ phase, next, elapsedMs: elapsed }) + '\n', {
+        flag: phase === 'ready' ? 'w' : 'a',
+        mode: 0o600,
+      });
+    } catch {
+      /* Optional diagnostics. */
+    }
+    phase = next;
+    phaseStart = performance.now();
+  };
+  firstWindowPhase = () => startupPhase('first-window');
   const defaultAssetsDirectory = path.join(app.getPath('userData'), 'assets');
   try {
     database = await openDatabase(dataDirectory, {
+      startupPhase,
       cardBuildSchedule: acceptanceCardCache?.schedule,
     });
   } catch (error) {
+    startupPhase('failed');
     reportDatabaseOpenError(dataDirectory, error);
     return;
   }
+  startupPhase('preferences-and-services');
   const systemFonts = await listSystemFonts().catch((error) => {
     console.warn('Unable to enumerate system fonts; preserving font preferences:', error.message);
     return undefined;
@@ -525,8 +552,26 @@ app.whenReady().then(async () => {
     return clipboard.writeText(String(text));
   });
 
+  maintenance = createLibraryMaintenance({
+    openDirectory: (directory) => shell.openPath(directory),
+    database,
+    protectedFiles: () => workbenchOriginalPaths(commandRuntime),
+    assetsDirectory: () => assetsDirectory,
+    dataDirectory,
+    busy: () =>
+      activeImports.size > 0 ||
+      storageMigrationActive ||
+      permanentDeletionActive ||
+      generationActive ||
+      backupManager?.restoring,
+    emit: (event) => {
+      for (const window of BrowserWindow.getAllWindows()) sendWindowEvent(window, event);
+    },
+  });
+  Object.assign(commandHandlers, maintenance.handlers);
+  const syncBySender = new WeakMap();
   const cardProgressRequests = new Map();
-  registerCommand('library.cards', async (input, event) => {
+  const requestCards = async (input, event) => {
     const request = input;
     await contentBackfill;
     let subscription = cardProgressRequests.get(event.sender.id);
@@ -554,6 +599,20 @@ app.whenReady().then(async () => {
     } finally {
       if (--subscription.count === 0) cardProgressRequests.delete(event.sender.id);
     }
+  };
+  registerCommand('library.cards', requestCards);
+  registerCommand('library.cards.sync', async (input, event) => {
+    let sync = syncBySender.get(event.sender);
+    if (!sync) {
+      sync = createCardSync();
+      syncBySender.set(event.sender, sync);
+    }
+    return sync(
+      input.view || 'all',
+      await requestCards(input, event),
+      input.since,
+      database.cardHealth(),
+    );
   });
 
   registerCommand('collection.create', (input, _event) => {
@@ -743,16 +802,18 @@ app.whenReady().then(async () => {
     }
   });
   registerCommand('workbench.temp-sync', (input, _event) => {
-    const referencedPaths = [
-      ...input.paths,
-      ...database.versions.referencedPaths(),
-      ...[...commandRuntime.store.snapshot().tabs, ...commandRuntime.retainedTabs()].flatMap(
-        (tab) =>
-          [tab.source?.path, tab.project?.image_path, tab.originalProject?.image_path].filter(
-            Boolean,
-          ),
-      ),
-    ];
+    function* referencedPaths() {
+      if (commandRuntime.store.recoveryRequired) throw Error('已保留待恢复工作台的临时图片');
+      yield* input.paths;
+      yield* database.versions.referencedPaths();
+      for (const tab of [...commandRuntime.store.snapshot().tabs, ...commandRuntime.retainedTabs()])
+        for (const file of [
+          tab.source?.path,
+          tab.project?.image_path,
+          tab.originalProject?.image_path,
+        ])
+          if (file) yield file;
+    }
     try {
       return {
         ok: true,
@@ -1641,11 +1702,13 @@ app.whenReady().then(async () => {
   try {
     const latency = installAcceptanceLatency(acceptanceMode);
     const beforeCommand = async (name) => {
+      maintenance.guardCommand(name);
       if (backupManager?.restoring && !['backup.cancel', 'backup.status'].includes(name))
         throw new CommandError('app_busy', '正在恢复备份');
       await latency?.(name);
     };
     commandRuntime = await installCommandRuntime({
+      startupPhase,
       preferences,
       generationBaseUrl: acceptanceGeneration?.url,
       network,
@@ -1675,7 +1738,7 @@ app.whenReady().then(async () => {
       },
       database,
       assetsDirectory: () => assetsDirectory,
-      busy: () => storageMigrationActive || permanentDeletionActive,
+      busy: () => maintenance.busy() || storageMigrationActive || permanentDeletionActive,
       createWindow,
       testRoot:
         acceptanceMode || screenshotMode
@@ -1683,7 +1746,7 @@ app.whenReady().then(async () => {
           : undefined,
     });
   } catch (error) {
-    console.error('Unable to initialize workbench commands:', error);
+    startupPhase('failed');
     if (!acceptanceMode && !screenshotMode) {
       dialog.showErrorBox(
         '启动失败',
@@ -1703,6 +1766,7 @@ app.whenReady().then(async () => {
     session: commandRuntime.store,
     version: app.getVersion(),
     busy: () =>
+      maintenance.busy() ||
       generationActive ||
       activeImports.size > 0 ||
       storageMigrationActive ||

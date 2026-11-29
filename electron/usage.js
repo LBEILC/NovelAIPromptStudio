@@ -12,6 +12,20 @@ export function usageRange(range, now = new Date()) {
   return start;
 }
 
+export function decodeUsageRow(row) {
+  const value = JSON.parse(row.record_json);
+  if (
+    !value ||
+    !Number.isSafeInteger(value.images) ||
+    value.images < 0 ||
+    !['official', 'relay'].includes(value.connection) ||
+    [value.anlas, value.quota].some((n) => n != null && !Number.isFinite(n)) ||
+    [value.operation, value.model].some((v) => v != null && typeof v !== 'string')
+  )
+    throw Error('用量记录格式无效');
+  return { ...value, createdAt: row.created_at, versionId: row.version_id };
+}
+
 export function createUsageStore(connection) {
   connection.exec(`CREATE TABLE IF NOT EXISTS generation_usage (
     id TEXT PRIMARY KEY, created_at TEXT NOT NULL, job_id TEXT NOT NULL,
@@ -22,14 +36,22 @@ export function createUsageStore(connection) {
   const insert = connection.prepare('INSERT INTO generation_usage VALUES (?, ?, ?, ?, ?)');
   const update = connection.prepare('UPDATE generation_usage SET record_json=? WHERE id=?');
   const read = connection.prepare('SELECT * FROM generation_usage WHERE id=?');
-  const decode = (row) => ({ ...JSON.parse(row.record_json), versionId: row.version_id });
-  const rows = (start, end) =>
-    connection
+  const rows = (start, end) => {
+    const records = [];
+    let invalidRecords = 0;
+    for (const row of connection
       .prepare(
         'SELECT * FROM generation_usage WHERE created_at >= ? AND created_at <= ? ORDER BY created_at, rowid',
       )
-      .all(start.toISOString(), end.toISOString())
-      .map(decode);
+      .iterate(start.toISOString(), end.toISOString())) {
+      try {
+        records.push(decodeUsageRow(row));
+      } catch {
+        invalidRecords++;
+      }
+    }
+    return { records, invalidRecords };
+  };
   const totals = (records, connectionMode, baseUrl) => {
     const selected = connectionMode
       ? records.filter(
@@ -83,22 +105,24 @@ export function createUsageStore(connection) {
     settle(id, changes) {
       const row = read.get(id);
       if (!row) throw new Error('用量记录不存在');
-      update.run(JSON.stringify({ ...decode(row), ...changes }), id);
+      update.run(JSON.stringify({ ...decodeUsageRow(row), ...changes }), id);
     },
     attachVersion(jobId, versionId) {
       connection
         .prepare('UPDATE generation_usage SET version_id=? WHERE job_id=? AND version_id IS NULL')
         .run(versionId, jobId);
     },
-    list: (start = new Date(0), end = new Date()) => rows(start, end),
+    list: (start = new Date(0), end = new Date()) => rows(start, end).records,
     summary(range = 'today', connectionMode, now = new Date(), baseUrl) {
       const start = usageRange(range, now);
+      const { records, invalidRecords } = rows(start, now);
       return {
         range,
         from: localDay(start),
         to: localDay(now),
         connection: connectionMode || 'all',
-        ...totals(rows(start, now), connectionMode, baseUrl),
+        invalidRecords,
+        ...totals(records, connectionMode, baseUrl),
       };
     },
     daily(days = 30, connectionMode, now = new Date(), baseUrl) {
@@ -106,8 +130,9 @@ export function createUsageStore(connection) {
         throw new Error('天数必须在 1 到 366 之间');
       const start = usageRange('today', now);
       start.setDate(start.getDate() - days + 1);
-      const records = rows(start, now);
+      const { records, invalidRecords } = rows(start, now);
       return {
+        invalidRecords,
         days,
         connection: connectionMode || 'all',
         items: Array.from({ length: days }, (_, i) => {

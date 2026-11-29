@@ -19,16 +19,16 @@ interface Draft {
 
 const HOSTS: Manual['host'][] = ['127.0.0.1', 'localhost', '[::1]'];
 const MODE_HELP: Record<Mode, string> = {
-  system: '使用系统的代理设置。代理软件开启了“系统代理”时选这一项',
+  system: '使用系统的代理设置。代理软件开启「系统代理」时选择此项',
   direct: '不使用任何代理，直接连接',
-  manual: '连接这台电脑上运行的代理软件',
+  manual: '连接本机运行的代理软件',
 };
 const NETWORK_FAILURE: Record<NonNullable<NetworkTestResult['failure']>, string> = {
-  proxy: '连不上代理。请确认代理软件正在运行，协议、地址和端口与它的设置一致',
-  proxy_auth: '代理要求登录。目前只支持不需要账号密码的本机代理',
-  timeout: '连接超时：10 秒内没有收到 NovelAI 的响应',
-  dns: '找不到 NovelAI 的服务器（域名解析失败）',
-  tls: '安全连接失败，可能被代理或防火墙拦截',
+  proxy: '无法连接代理，请确认代理软件正在运行，且协议、地址和端口与其设置一致',
+  proxy_auth: '代理要求登录。目前仅支持无须账号密码的本机代理',
+  timeout: '连接超时：10 秒内未收到 NovelAI 的响应',
+  dns: '无法找到 NovelAI 的服务器（域名解析失败）',
+  tls: '安全连接失败，可能已被代理或防火墙拦截',
   network: '无法连接到 NovelAI',
 };
 
@@ -140,17 +140,17 @@ export function Network() {
             'pending',
             'foot-note',
             state.active
-              ? `等 ${state.active} 个进行中的任务完成后切换`
-              : '等进行中的任务完成后切换',
+              ? `将在 ${state.active} 个进行中的任务完成后切换`
+              : '将在进行中的任务完成后切换',
           )
         : result?.reachable
-          ? note('ok', 'banner ok foot-ok', `能连接到 NovelAI · ${result.elapsedMs} 毫秒`)
+          ? note('ok', 'banner ok foot-ok', `可以连接 NovelAI · ${result.elapsedMs} 毫秒`)
           : result
             ? note('fail', 'foot-err selectable', NETWORK_FAILURE[result.failure || 'network'])
             : error || loadError
               ? note('error', 'foot-err selectable', error || loadError)
               : state?.phase === 'error'
-                ? note('failed', 'foot-err', '切换失败，仍在使用原来的设置')
+                ? note('failed', 'foot-err', '切换失败，仍在使用原设置')
                 : dirty
                   ? note('dirty', 'foot-note', '有未保存的修改')
                   : null;
@@ -165,7 +165,7 @@ export function Network() {
         className={`btn ${testing ? 'loading' : ''}`}
         disabled={testing || !settings}
         data-tip={
-          !settings ? '先填写端口' : testing ? undefined : '只检查能否连到 NovelAI，不检查账号'
+          !settings ? '请先填写端口' : testing ? undefined : '仅检查能否连接 NovelAI，不检查账号'
         }
         onClick={() => void test()}
       >
@@ -177,9 +177,9 @@ export function Network() {
         disabled={!canSave}
         data-tip={
           waiting
-            ? '上一次的设置生效后才能再保存'
+            ? '上次的设置生效后才能再次保存'
             : !settings
-              ? '先填写端口'
+              ? '请先填写端口'
               : !dirty && !blocked
                 ? '没有需要保存的修改'
                 : undefined
@@ -195,7 +195,7 @@ export function Network() {
   return (
     <SetPage
       title="网络"
-      desc="生成图片、AI 服务、翻译和检查更新时，软件按这里的设置联网。用浏览器打开的网页不受影响。"
+      desc="生成图片、使用 AI 服务、翻译和检查更新时按此处的设置联网，在浏览器中打开的网页不受影响"
       foot={foot}
     >
       {blocked && (
@@ -203,9 +203,9 @@ export function Network() {
           <Icon name="error-warning-line" />
           <span>
             {state?.error === 'initialization_failed'
-              ? '启动时没能应用保存的网络设置。'
-              : '网络设置切换失败，也没能恢复原来的设置。'}
-            为了不绕过代理直接联网，软件暂停了所有联网请求。确认下面的设置后保存一次即可恢复。
+              ? '启动时无法应用已保存的网络设置'
+              : '网络设置切换失败，且无法恢复原设置'}
+            为避免绕过代理直接联网，已暂停所有联网请求。请确认下方设置后保存一次即可恢复
           </span>
         </div>
       )}
@@ -226,7 +226,7 @@ export function Network() {
         />
       </Row>
       <Expand open={draft.mode === 'manual'}>
-        <Row title="协议" help="照代理软件里这个端口的类型选" className="set-sub">
+        <Row title="协议" help="按代理软件中该端口的类型选择" className="set-sub">
           <Seg
             label="代理协议"
             items={[
@@ -237,7 +237,7 @@ export function Network() {
             onChange={(protocol) => edit({ protocol })}
           />
         </Row>
-        <Row title="地址" help="只支持这台电脑上、不需要账号密码的代理" className="set-sub">
+        <Row title="地址" help="仅支持本机上无须账号密码的代理" className="set-sub">
           <Dropdown
             label="代理地址"
             className="set-dd mono"
@@ -254,9 +254,9 @@ export function Network() {
           title="端口"
           help={
             portBad ? (
-              <span className="warn-t">端口是 1 到 65535 之间的整数</span>
+              <span className="warn-t">端口须为 1 到 65535 之间的整数</span>
             ) : (
-              '代理软件设置里的端口号'
+              '代理软件设置中的端口号'
             )
           }
           className="set-sub"

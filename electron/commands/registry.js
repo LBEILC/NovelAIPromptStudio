@@ -513,6 +513,20 @@ export const commandRegistry = {
     uiOnly: true,
   },
   'import.cancel': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
+  'library.health.inspect': { fields: { depth: 'quick|full' }, uiOnly: true },
+  'library.cache.rebuild': {
+    fields: { inspectionId: 'string', scopes: 'cacheScopes' },
+    required: ['inspectionId', 'scopes'],
+    uiOnly: true,
+  },
+  'library.maintenance.reveal-backup': {
+    fields: { backupId: 'maintenanceBackupId' },
+    required: ['backupId'],
+    uiOnly: true,
+  },
+  'library.maintenance.status': { fields: { jobId: 'string' }, required: ['jobId'], uiOnly: true },
+  'library.maintenance.cancel': { fields: { jobId: 'string' }, required: ['jobId'], uiOnly: true },
+  'library.cards.sync': { fields: { view: 'all|favorites|trash', since: 'string' }, uiOnly: true },
   'library.cards': { fields: { view: 'all|favorites|trash' }, required: [], uiOnly: true },
   'library.import-days': {
     fields: { view: 'all|trash', collectionId: 'string', month: 'month' },
@@ -813,8 +827,16 @@ export class CommandError extends Error {
 export function record(value) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
+/** @param {unknown} value */
+export function isMaintenanceBackupId(value) {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+  );
+}
 /** @param {unknown} value @param {string} type @returns {boolean} */
 function valid(value, type) {
+  if (type === 'maintenanceBackupId') return isMaintenanceBackupId(value);
   if (type === 'outpaintEdges')
     return (
       record(value) &&
@@ -883,6 +905,13 @@ function valid(value, type) {
           ['type', 'path', 'projectId', 'temporaryId', 'fingerprint', 'id'].includes(key) &&
           valid(entry, 'text'),
       )
+    );
+  if (type === 'cacheScopes')
+    return (
+      Array.isArray(value) &&
+      value.length > 0 &&
+      new Set(value).size === value.length &&
+      value.every((s) => ['cards', 'thumbnails', 'blurred'].includes(s))
     );
   if (type === 'stringList')
     return (

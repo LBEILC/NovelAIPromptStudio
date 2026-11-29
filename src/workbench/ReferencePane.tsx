@@ -588,7 +588,7 @@ export function RefsPane({
       )}
       {(!relay || !pcaps?.inpaint) && (
         <p className="help pnote">
-          {relay ? '' : `每个参考每张加 ${PRECISE_COST} Anlas，带精确参考时不在 Opus 免费范围内。`}
+          {relay ? '' : `每个参考每张加 ${PRECISE_COST} Anlas。符合 Opus 免费条件时只收参考费。`}
           {pcaps?.inpaint ? '' : '局部重绘时不带精确参考。'}
         </p>
       )}

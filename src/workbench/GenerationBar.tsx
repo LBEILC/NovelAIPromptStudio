@@ -172,6 +172,7 @@ export function GenerationBar({
   useEffect(() => {
     if (!custom) return;
     let live = true;
+    setCustomEstimate(null);
     void invokeUI('generate.estimate', {
       tabId: tab.id,
       count: 1,
@@ -181,7 +182,7 @@ export function GenerationBar({
     return () => {
       live = false;
     };
-  }, [custom, tab.id, state.subscription]);
+  }, [custom, tab.id, tab.project, state.subscription]);
   const job = state.jobs.find(
     (j) => j.tabId === tab.id && ['generating', 'queued'].includes(j.state),
   );
@@ -276,8 +277,8 @@ export function GenerationBar({
   const sub = estimate?.free ? `用量 ${usage}%` : `余额 ${state.balance.toLocaleString('en-US')}`;
   // 不在免费范围（订阅了的账号才说；未订阅的每次都花，不出横幅）
   // 1.4 起按草稿的参数和参考算（没有参数的旧数据退回元数据）
-  const params = tab.project?.params,
-    refs = tab.project?.references;
+  const params = tab.project?.params;
+  const parts = estimate?.parts;
   const steps = Number(params?.steps ?? m?.steps);
   const why = [
     !free(w, h) ? `尺寸 ${w}×${h} 超过 1024×1024` : '',
@@ -287,9 +288,9 @@ export function GenerationBar({
       : /(?:^|[^.\d])5(?:[^.\d]|$)/.test(String(m?.model))) && state.subscription?.usage?.isNegative
       ? 'V5 免费用量已用尽'
       : '',
-    (refs?.vibes.length || 0) > 4 ? 'Vibe 超过 4 个' : '',
-    refs?.vibes.some((v) => v.encode) ? 'Vibe 需要编码' : '',
-    refs?.precise.length ? '带精确参考' : '',
+    parts?.vibeExtra ? 'Vibe 超过 4 个' : '',
+    parts?.encode ? 'Vibe 需要编码' : '',
+    parts?.precise ? `精确参考加收 ${parts.precise} Anlas` : '',
   ].filter(Boolean);
   const fix = PRESETS.find(([, pw, ph]) => Math.sign(pw - ph) === Math.sign(w - h))!;
   const banner =
@@ -338,7 +339,8 @@ export function GenerationBar({
           <div className="banner warn">
             <Icon name="alert-line" />
             <span>
-              本次生成不在免费范围内：{why.join('；') || '超出免费范围'}，
+              {parts?.base === 0 ? '基础生成免费' : '本次生成不在免费范围内'}，
+              {why.join('；') || '超出免费范围'}，
               {short
                 ? `需要 ${cost} Anlas，当前余额 ${state.balance}`
                 : continuous
@@ -784,7 +786,10 @@ export function GenerationBar({
                   <span className="help">将使用 {`${cw}×${ch}`}</span>
                 ) : null
               ) : free(cw, ch) ? (
-                <span className="help">{cFixed ? `将使用 ${cw}×${ch} · ` : ''}在免费范围内</span>
+                <span className="help">
+                  {cFixed ? `将使用 ${cw}×${ch} · ` : ''}尺寸在免费范围内
+                  {customEstimate?.anlas ? `，本张预计 ${customEstimate.anlas} Anlas` : ''}
+                </span>
               ) : (
                 <span className="help warn">
                   {cFixed ? `将使用 ${cw}×${ch} · ` : ''}超出免费范围，每张{' '}

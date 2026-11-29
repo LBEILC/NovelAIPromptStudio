@@ -1,4 +1,12 @@
-import { createDatabaseBackup } from './backupDatabase.js';
+import {
+  parseCardPayload,
+  parseCardStrings,
+  parseUndesired,
+  parseCardTag,
+  parseCardMetadata,
+} from './cardPayload.js';
+import { createDatabaseBackup, verifiedDatabaseSnapshot } from './backupDatabase.js';
+import { parseStructure } from './recordShape.js';
 import { createUsageStore } from './usage.js';
 import { migrateWorkOriginals } from './workOriginals.js';
 import fs from 'node:fs';
@@ -6,7 +14,7 @@ import { createNsfwStore } from './nsfw.js';
 import { migrateMaterials, createMaterialStore } from './materials.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { CATEGORY_OPTIONS, inferCategory, normalizeCategory } from '../src/lib/prompt.js';
 import { singleTagCore } from '../src/lib/singleTag.js';
 import {
@@ -158,7 +166,11 @@ function ensureColumn(database, table, columns, name, definition) {
     database.run(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
 }
 
-export async function openDatabase(dataDirectory, { cardBuildSchedule } = {}) {
+export async function openDatabase(
+  dataDirectory,
+  { cardBuildSchedule, startupPhase = (_phase) => {} } = {},
+) {
+  startupPhase('connection');
   fs.mkdirSync(dataDirectory, { recursive: true });
   const filePath = path.join(dataDirectory, 'studio.sqlite');
   const backupPath = path.join(dataDirectory, 'studio.pre-phase2.sqlite');
@@ -190,12 +202,14 @@ export async function openDatabase(dataDirectory, { cardBuildSchedule } = {}) {
   // cascades here would delete historical rows in retired tables on project removal.
   const connection = new DatabaseSync(filePath, { enableForeignKeyConstraints: false });
   try {
-    return initializeDatabase(
+    startupPhase('migration');
+    return await initializeDatabase(
       connection,
       filePath,
       backupPath,
       engineBackupPath,
       cardBuildSchedule,
+      startupPhase,
     );
   } catch (error) {
     connection.close();
@@ -203,7 +217,25 @@ export async function openDatabase(dataDirectory, { cardBuildSchedule } = {}) {
   }
 }
 
-function initializeDatabase(connection, filePath, backupPath, engineBackupPath, cardBuildSchedule) {
+async function initializeDatabase(
+  connection,
+  filePath,
+  backupPath,
+  engineBackupPath,
+  cardBuildSchedule,
+  startupPhase,
+) {
+  const invalidStructures = new Set();
+  const readStructure = (id, raw) => {
+    try {
+      const structure = parseStructure(raw);
+      invalidStructures.delete(id);
+      return structure;
+    } catch {
+      invalidStructures.add(id);
+      return null;
+    }
+  };
   const transactions = [];
   let sequence = 0;
   let closed = false;
@@ -817,7 +849,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
         $id: project.id,
       }),
       metadata,
-      prompt_structure: safeJson(metadata.prompt_structure_json),
+      prompt_structure: readStructure(project.id, metadata.prompt_structure_json) || {},
     });
     return hydrateParameters({
       ...hydrated,
@@ -892,7 +924,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
         ...(missingIds.has(project.id) ? { missing: true } : {}),
         tags: tagsByProject.get(project.id) || [],
         metadata,
-        prompt_structure: safeJson(metadata.prompt_structure_json),
+        prompt_structure: readStructure(project.id, metadata.prompt_structure_json) || {},
         work_refs: refs.get(project.id) || [],
         ...namingFields(project, metadata),
         group_cover_id: '',
@@ -907,6 +939,13 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
   const cardDirtyPrefix = 'library_cards_dirty:';
   const cardCacheVersionKey = 'library_cards_version';
   const cardMemory = new Map();
+  const skippedCards = new Set();
+  let repairedCards = 0;
+  const cardHealth = () => ({
+    invalidStructures: invalidStructures.size,
+    skippedCards: skippedCards.size,
+    repairedCards,
+  });
   const sharedCardTags = new Map();
   const sharedUndesired = new Map();
   const sharedCardProjections = new Map();
@@ -928,6 +967,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       sharedSearchPrompts,
     ])
       cache.clear();
+    skippedCards.clear();
     cardInputId = 0;
   };
   const sharedValue = (cache, key, parse = JSON.parse) => {
@@ -956,6 +996,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
   };
   const decodeCardTag = (key) =>
     sharedValue(sharedCardTags, key, (value) => {
+      const tuple = parseCardTag(value);
       const [
         tag,
         translation = '',
@@ -964,7 +1005,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
         weight = 1,
         missing = false,
         brace_depth = 0,
-      ] = JSON.parse(value);
+      ] = tuple;
       const source = {
         tag: missing ? undefined : tag,
         translation,
@@ -1042,7 +1083,20 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
     entry.card.base_prompt_similarity = entry.projection.card.base_prompt_similarity;
     entry.revision = cardDictionaryRevision;
   };
+  connection.exec(
+    'CREATE TEMP TABLE dictionary_clock(value INTEGER); INSERT INTO dictionary_clock VALUES(0)',
+  );
+  for (const event of ['INSERT', 'UPDATE', 'DELETE'])
+    connection.exec(
+      `CREATE TEMP TRIGGER clock_dict_${event} AFTER ${event} ON main.tag_dictionary BEGIN UPDATE dictionary_clock SET value=value+1; END`,
+    );
+  const dictionaryClock = connection.prepare('SELECT value FROM dictionary_clock');
+  const externalClock = connection.prepare('PRAGMA data_version');
+  let lastDictionaryClock;
   const syncCardDictionary = () => {
+    const stamp = dictionaryClock.get().value + ':' + externalClock.get().data_version;
+    if (lastDictionaryClock === stamp) return false;
+    lastDictionaryClock = stamp;
     const dictionary = query(`SELECT tag, translation, category, has_translation,
       has_classification, translation_source, category_source FROM tag_dictionary ORDER BY tag`);
     const signature = JSON.stringify(dictionary);
@@ -1066,17 +1120,21 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       undesired: encodedUndesired,
       promptCount,
       ...entry
-    } = JSON.parse(row.payload);
+    } = parseCardPayload(row);
     // Fingerprints are already serialized strings. Separate columns avoid
     // decoding an additional JSON escaping layer on every cold read.
     entry.card.prompt_fingerprint = row.prompt_fingerprint;
     entry.card.base_prompt_fingerprint = row.base_prompt_fingerprint;
     entry.card.vibe_fingerprint = row.vibe_fingerprint;
-    entry.card.metadata = sharedValue(sharedCardMetadata, entry.card.metadata);
-    entry.card.search_prompts = sharedValue(sharedSearchPrompts, entry.card.search_prompts);
+    entry.card.metadata = sharedValue(sharedCardMetadata, entry.card.metadata, parseCardMetadata);
+    entry.card.search_prompts = sharedValue(
+      sharedSearchPrompts,
+      entry.card.search_prompts,
+      parseCardStrings,
+    );
     const inputs = encodedInputs.map(decodeCardTag);
     const undesired = sharedValue(sharedUndesired, encodedUndesired, (value) => {
-      const recipe = JSON.parse(value);
+      const recipe = parseUndesired(value);
       return {
         raw: recipe.raw,
         tags: recipe.tags?.map(decodeCardTag),
@@ -1107,11 +1165,17 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
     query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'library_card_cache'")
       .length > 0;
   const invalidateCards = (full = false, includeFingerprints = false, consume = true) => {
-    const dirty = query(`SELECT substr(key, ${cardDirtyPrefix.length + 1}) AS id
+    const dirty = full
+      ? []
+      : query(`SELECT substr(key, ${cardDirtyPrefix.length + 1}) AS id
       FROM app_meta WHERE key GLOB '${cardDirtyPrefix}*'
       ${includeFingerprints ? `UNION SELECT substr(key, ${fingerprintDirtyPrefix.length + 1}) FROM app_meta WHERE key GLOB '${fingerprintDirtyPrefix}*'` : ''}`);
     if (full) clearCardMemory();
-    else for (const { id } of dirty) cardMemory.delete(id);
+    else
+      for (const { id } of dirty) {
+        cardMemory.delete(id);
+        skippedCards.delete(id);
+      }
     if (hasCardCache()) {
       if (full) database.run('DELETE FROM library_card_cache');
       else {
@@ -1163,113 +1227,124 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
     for (; index < rebuild.length && index < offset + (fixedRows ?? 25); index++) {
       if (fixedRows === undefined && index > offset && performance.now() - start >= 12) break;
       const row = rebuild[index];
-      const fingerprints = query(
-        `SELECT rowid AS project_order, id, name, image_path, thumbnail_path, created_at, is_favorite, deleted_at, EXISTS(SELECT 1 FROM app_meta WHERE key = 'backup_missing:' || projects.id) AS missing,
+      try {
+        const fingerprints = query(
+          `SELECT rowid AS project_order, id, name, image_path, thumbnail_path, created_at, is_favorite, deleted_at, EXISTS(SELECT 1 FROM app_meta WHERE key = 'backup_missing:' || projects.id) AS missing,
         prompt_fingerprint, base_prompt_fingerprint, vibe_fingerprint, exact_group_fingerprint
         FROM projects WHERE id = $id`,
-        { $id: row.id },
-      )[0];
-      if (!fingerprints) continue;
-      // Legacy prompt repair needs extra_json only when this image is dirty.
-      const metadata =
-        query(
-          `SELECT model, width, height, prompt_raw, negative_prompt,
-        prompt_structure_json, extra_json FROM generation_metadata WHERE project_id = $id`,
           { $id: row.id },
-        )[0] || {};
-      const project = {
-        tags: query('SELECT * FROM prompt_tags WHERE project_id = $id ORDER BY position', {
-          $id: row.id,
-        }),
-        metadata,
-        prompt_structure: safeJson(metadata.prompt_structure_json),
-      };
-      const structure = project.prompt_structure;
-      // Full fingerprints already embed their base payload. Use a lossless alias
-      // only after proving it equals the separately stored base fingerprint.
-      const embeddedBase = JSON.stringify(safeJson(fingerprints.prompt_fingerprint).base);
-      const {
-        exact_group_fingerprint,
-        missing,
-        project_order,
-        prompt_fingerprint,
-        base_prompt_fingerprint,
-        vibe_fingerprint,
-        ...cardFields
-      } = fingerprints;
-      const baseFingerprint =
-        base_prompt_fingerprint && base_prompt_fingerprint === embeddedBase
-          ? null
-          : base_prompt_fingerprint;
-      const payload = {
-        ...cardFields,
-        ...(missing ? { missing: true } : {}),
-        ...namingFields(cardFields, metadata),
-        metadata: {
-          model: metadata.model || '',
-          width: metadata.width || 0,
-          height: metadata.height || 0,
-        },
-        search_prompts: [
-          ...new Set(
-            [
-              metadata.prompt_raw,
-              metadata.negative_prompt,
-              structure.base_prompt_raw,
-              structure.base_undesired_raw,
-              ...(structure.characters || []).flatMap((character) => [
-                character.prompt_raw,
-                character.undesired_raw,
-              ]),
-            ].filter(Boolean),
-          ),
-        ],
-      };
-      const raw =
-        extractV4PromptData(
-          safeJson(metadata.extra_json).parsed || {},
-          metadata.prompt_raw,
-          metadata.negative_prompt,
-          metadata.model,
-        ).base_undesired_raw ||
-        metadata.negative_prompt ||
-        '';
-      const serialized = JSON.stringify({
-        card: {
-          ...payload,
-          metadata: JSON.stringify(payload.metadata),
-          search_prompts: JSON.stringify(payload.search_prompts),
-        },
-        nsfwInput: nsfwStore.input(project),
-        coverKey: coverKey(exact_group_fingerprint),
-        inputs: projectTags(project).map(encodeCardTag),
-        promptCount: project.tags.length,
-        undesired: JSON.stringify({
-          raw,
-          tags: (structure.base_undesired_tags || []).map(encodeCardTag),
-        }),
-      });
-      save.run({
-        $id: row.id,
-        $order: project_order,
-        $created: payload.created_at,
-        $favorite: payload.is_favorite,
-        $deleted: payload.deleted_at,
-        $payload: serialized,
-        $prompt: prompt_fingerprint,
-        $base: baseFingerprint,
-        $vibe: vibe_fingerprint,
-      });
-      database.run('DELETE FROM app_meta WHERE key = $key', { $key: cardDirtyPrefix + row.id });
-      cardMemory.set(
-        row.id,
-        decodeCardCache({
+        )[0];
+        if (!fingerprints) continue;
+        // Legacy prompt repair needs extra_json only when this image is dirty.
+        const metadata =
+          query(
+            `SELECT model, width, height, prompt_raw, negative_prompt,
+        prompt_structure_json, extra_json FROM generation_metadata WHERE project_id = $id`,
+            { $id: row.id },
+          )[0] || {};
+        const project = {
+          tags: query('SELECT * FROM prompt_tags WHERE project_id = $id ORDER BY position', {
+            $id: row.id,
+          }),
+          metadata,
+          prompt_structure: readStructure(row.id, metadata.prompt_structure_json),
+        };
+        const structure = project.prompt_structure;
+        if (!structure) {
+          skippedCards.add(row.id);
+          database.run('DELETE FROM app_meta WHERE key=$key', { $key: cardDirtyPrefix + row.id });
+          continue;
+        }
+        // Full fingerprints already embed their base payload. Use a lossless alias
+        // only after proving it equals the separately stored base fingerprint.
+        const embeddedBase = JSON.stringify(safeJson(fingerprints.prompt_fingerprint).base);
+        const {
+          exact_group_fingerprint,
+          missing,
+          project_order,
+          prompt_fingerprint,
+          base_prompt_fingerprint,
+          vibe_fingerprint,
+          ...cardFields
+        } = fingerprints;
+        const baseFingerprint =
+          base_prompt_fingerprint && base_prompt_fingerprint === embeddedBase
+            ? null
+            : base_prompt_fingerprint;
+        const payload = {
+          ...cardFields,
+          ...(missing ? { missing: true } : {}),
+          ...namingFields(cardFields, metadata),
+          metadata: {
+            model: metadata.model || '',
+            width: metadata.width || 0,
+            height: metadata.height || 0,
+          },
+          search_prompts: [
+            ...new Set(
+              [
+                metadata.prompt_raw,
+                metadata.negative_prompt,
+                structure.base_prompt_raw,
+                structure.base_undesired_raw,
+                ...(structure.characters || []).flatMap((character) => [
+                  character.prompt_raw,
+                  character.undesired_raw,
+                ]),
+              ].filter(Boolean),
+            ),
+          ],
+        };
+        const raw =
+          extractV4PromptData(
+            safeJson(metadata.extra_json).parsed || {},
+            metadata.prompt_raw,
+            metadata.negative_prompt,
+            metadata.model,
+          ).base_undesired_raw ||
+          metadata.negative_prompt ||
+          '';
+        const serialized = JSON.stringify({
+          card: {
+            ...payload,
+            metadata: JSON.stringify(payload.metadata),
+            search_prompts: JSON.stringify(payload.search_prompts),
+          },
+          nsfwInput: nsfwStore.input(project),
+          coverKey: coverKey(exact_group_fingerprint),
+          inputs: projectTags(project).map(encodeCardTag),
+          promptCount: project.tags.length,
+          undesired: JSON.stringify({
+            raw,
+            tags: (structure.base_undesired_tags || []).map(encodeCardTag),
+          }),
+        });
+        const entry = decodeCardCache({
+          project_id: row.id,
           payload: serialized,
           prompt_fingerprint,
           base_prompt_fingerprint: baseFingerprint,
           vibe_fingerprint,
-        }),
-      );
+        });
+        save.run({
+          $id: row.id,
+          $order: project_order,
+          $created: payload.created_at,
+          $favorite: payload.is_favorite,
+          $deleted: payload.deleted_at,
+          $payload: serialized,
+          $prompt: prompt_fingerprint,
+          $base: baseFingerprint,
+          $vibe: vibe_fingerprint,
+        });
+        database.run('DELETE FROM app_meta WHERE key = $key', { $key: cardDirtyPrefix + row.id });
+        cardMemory.set(row.id, entry);
+      } catch (error) {
+        if (!(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+        skippedCards.add(row.id);
+        cardMemory.delete(row.id);
+        database.prepare('DELETE FROM app_meta WHERE key=?').run(cardDirtyPrefix + row.id);
+      }
     }
     return index;
   };
@@ -1287,13 +1362,17 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       listener({ completed: cardCompleted, total });
   };
   const yieldCardBuild = () => new Promise((resolve) => setImmediate(resolve));
+  let cardDataVersion;
   const ensureLibraryCards = async () => {
+    const currentDataVersion = externalClock.get().data_version;
+    if (cardDataVersion !== undefined && currentDataVersion !== cardDataVersion) clearCardMemory();
+    cardDataVersion = currentDataVersion;
     cardCompleted = 0;
     let worked = false;
     try {
       for (;;) {
         if (closed) throw Error('Database closed during card cache build');
-        const rebuild = atomic(prepareCardCache)();
+        const rebuild = atomic(prepareCardCache)().filter((row) => !skippedCards.has(row.id));
         syncCardDictionary();
         if (rebuild.length) {
           worked = true;
@@ -1309,8 +1388,9 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
           continue;
         }
         const missing = query('SELECT project_id FROM library_card_cache').filter(
-          (row) => !cardMemory.has(row.project_id),
+          (row) => !cardMemory.has(row.project_id) && !skippedCards.has(row.project_id),
         );
+        const corruptIds = [];
         let decodeStart = performance.now();
         for (let offset = 0; offset < missing.length; offset += 100) {
           if (closed) throw Error('Database closed during card cache build');
@@ -1321,14 +1401,59 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
             `SELECT project_id, payload, prompt_fingerprint, base_prompt_fingerprint, vibe_fingerprint FROM library_card_cache
             WHERE project_id IN (${Object.keys(params).join(',')})`,
             params,
-          ))
-            cardMemory.set(entry.project_id, decodeCardCache(entry));
+          )) {
+            try {
+              cardMemory.set(entry.project_id, decodeCardCache(entry));
+            } catch {
+              corruptIds.push(entry.project_id);
+            }
+          }
           // Reopening a cache is much cheaper than building it. Yield by work
           // time, not every small SQL read: Electron's event-loop handoff can
           // otherwise dominate the cold request's total latency.
           if (offset + 100 < missing.length && performance.now() - decodeStart >= 48) {
             await yieldCardBuild();
             decodeStart = performance.now();
+          }
+        }
+        if (corruptIds.length) {
+          let backedUp = false;
+          try {
+            verifiedDatabaseSnapshot(
+              connection,
+              path.join(
+                path.dirname(filePath),
+                'studio.pre-card-repair-' + randomUUID() + '.sqlite',
+              ),
+            );
+            backedUp = true;
+          } catch {
+            /* Keep every original row if a verified snapshot is unavailable. */
+          }
+          for (const id of corruptIds) {
+            if (!backedUp) {
+              skippedCards.add(id);
+              continue;
+            }
+            try {
+              atomic(() => {
+                const current = database
+                  .prepare('SELECT * FROM library_card_cache WHERE project_id=?')
+                  .get(id);
+                if (!current) return;
+                try {
+                  cardMemory.set(id, decodeCardCache(current));
+                  return;
+                } catch {
+                  /* Only replace the row when it is still corrupt. */
+                }
+                database.prepare('DELETE FROM library_card_cache WHERE project_id=?').run(id);
+                buildCardBatch([{ id }], 0);
+                if (cardMemory.has(id)) repairedCards++;
+              })();
+            } catch {
+              skippedCards.add(id);
+            }
           }
         }
         let start = performance.now();
@@ -1362,7 +1487,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       throw error;
     }
   };
-  const loadLibraryCards = async (view = 'all', onProgress) => {
+  const loadLibraryCards = async (view = 'all', onProgress, ids) => {
     // Resolution is the completion signal. Consumers must not wait for a final
     // progress event: IPC delivery can lag the reply, and hot reads emit none.
     if (onProgress)
@@ -1373,7 +1498,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
           cardBuild = null;
         });
       await cardBuild;
-      const cards = readLibraryCards(view);
+      const cards = readLibraryCards(view, ids);
       // Return the complete snapshot on a fresh turn so IPC serialization does
       // not extend the synchronous database/read work, including hot reads.
       await yieldCardBuild();
@@ -1386,7 +1511,8 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       }
     }
   };
-  const readLibraryCards = (view) => {
+  const readLibraryCards = (view, ids) => {
+    const params = ids ? { $ids: JSON.stringify(ids) } : {};
     const where =
       view === 'trash'
         ? "deleted_at != ''"
@@ -1394,11 +1520,15 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
           ? "deleted_at = '' AND is_favorite = 1"
           : "deleted_at = ''";
     // Original ORDER BY created_at ties followed the projects table's row order.
-    const rows = query(`SELECT project_id FROM library_card_cache WHERE ${where}
-      ORDER BY created_at DESC, project_order`);
+    const rows = query(
+      `SELECT project_id FROM library_card_cache WHERE ${where} ${ids ? 'AND project_id IN (SELECT value FROM json_each($ids))' : ''}
+      ORDER BY created_at DESC, project_order`,
+      params,
+    );
     const generated = new Map(
       query(
-        'SELECT vi.project_id,v.work_id,v.number,v.source FROM version_images vi JOIN work_versions v ON v.id=vi.version_id ORDER BY (v.id IN (SELECT version_id FROM deleted_versions)) DESC, vi.rowid',
+        `SELECT vi.project_id,v.work_id,v.number,v.source FROM version_images vi JOIN work_versions v ON v.id=vi.version_id ${ids ? 'WHERE vi.project_id IN (SELECT value FROM json_each($ids))' : ''} ORDER BY (v.id IN (SELECT version_id FROM deleted_versions)) DESC, vi.rowid`,
+        params,
       ).map((row) => [
         row.project_id,
         {
@@ -1408,18 +1538,22 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
         },
       ]),
     );
-    const refs = versionStore.workRefs();
+    const refs = ids
+      ? new Map(ids.map((id) => [id, versionStore.workRefs(id).get(id)]))
+      : versionStore.workRefs();
     const nsfw = nsfwStore.cards();
-    return rows.map((row) => {
-      const entry = cardMemory.get(row.project_id);
-      return {
-        ...entry.card,
-        nsfw: nsfw(row.project_id, entry.nsfwInput),
-        ...generated.get(row.project_id),
-        work_refs: refs.get(row.project_id) || [],
-        group_cover_id: '',
-      };
-    });
+    return rows
+      .filter((row) => cardMemory.has(row.project_id))
+      .map((row) => {
+        const entry = cardMemory.get(row.project_id);
+        return {
+          ...entry.card,
+          nsfw: nsfw(row.project_id, entry.nsfwInput),
+          ...generated.get(row.project_id),
+          work_refs: refs.get(row.project_id) || [],
+          group_cover_id: '',
+        };
+      });
   };
 
   const cleanCollectionName = (name) => {
@@ -1669,6 +1803,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
           $extra_json: String(metadata.extra_json || '{}'),
         },
       );
+      confirmFingerprint(project.id);
       upsertTagDictionary(projectTags(project));
       database.run('COMMIT');
       persist();
@@ -1690,6 +1825,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
   const saveProjectPrompt = (id, draft) => {
     const existing = loadProject(id);
     if (!existing) throw new Error('图片不存在');
+    if (invalidStructures.has(id)) throw Error('提示词结构损坏，已保留原始记录');
     const next = {
       ...existing,
       tags: draft.tags,
@@ -1751,6 +1887,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
           $time: new Date().toISOString(),
         },
       );
+      confirmFingerprint(id);
       clearInvalidGroupCovers();
       database.run('COMMIT');
       persist();
@@ -1985,105 +2122,143 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
     database.run(sql);
   }
 
-  const backfillPromptFingerprints = (force = true) => {
-    let changed = 0;
-    // Fingerprints need raw prompt fields, not ownership, naming, parameters or dictionary data.
-    const metadataQuery = database.prepare(
-      'SELECT prompt_raw, negative_prompt, prompt_structure_json, model, extra_json FROM generation_metadata WHERE project_id = $id',
+  const metadataQuery = database.prepare(
+    'SELECT prompt_raw, negative_prompt, prompt_structure_json, model, extra_json FROM generation_metadata WHERE project_id = $id',
+  );
+  const tagsQuery = database.prepare(
+    'SELECT tag, weight, raw_segment, brace_depth, brace_group, brace_trailing_comma FROM prompt_tags WHERE project_id = $id ORDER BY position',
+  );
+  const fingerprintRow = database.prepare(
+    'SELECT id, prompt_fingerprint, base_prompt_fingerprint, vibe_fingerprint, exact_group_fingerprint FROM projects WHERE id=?',
+  );
+  const updateFingerprint = (id, verifyOnly = false) => {
+    const row = fingerprintRow.get(id);
+    if (!row) return false;
+    const params = { $id: row.id };
+    const metadata = readQuery(metadataQuery, params)[0] || {};
+    const structure = readStructure(row.id, metadata.prompt_structure_json);
+    if (!structure) return verifyOnly;
+    const project = {
+      ...row,
+      metadata,
+      tags: readQuery(tagsQuery, params),
+      // Match enrichProjectTags defaults, including legacy missing arrays.
+      prompt_structure: {
+        ...structure,
+        base_undesired_tags: structure.base_undesired_tags || [],
+        characters: (structure.characters || []).map((character) => ({
+          ...character,
+          prompt_tags: character.prompt_tags || [],
+          undesired_tags: character.undesired_tags || [],
+        })),
+      },
+    };
+    const raw = safeJson(project.metadata?.extra_json);
+    const vibeFingerprint = fingerprintVibes(
+      extractEmbeddedVibes(raw.parsed || raw, project.metadata?.model),
     );
-    const tagsQuery = database.prepare(
-      'SELECT tag, weight, raw_segment, brace_depth, brace_group, brace_trailing_comma FROM prompt_tags WHERE project_id = $id ORDER BY position',
-    );
-    const full =
-      force ||
-      trackingMissing ||
-      query('SELECT value FROM app_meta WHERE key = $key', { $key: fingerprintVersionKey })[0]
-        ?.value !== fingerprintVersion;
-    for (const row of query(
-      `SELECT id, prompt_fingerprint, base_prompt_fingerprint, vibe_fingerprint, exact_group_fingerprint FROM projects
-       ${full ? '' : 'WHERE id IN (SELECT substr(key, ' + (fingerprintDirtyPrefix.length + 1) + ") FROM app_meta WHERE key GLOB '" + fingerprintDirtyPrefix + "*')"}`,
-    )) {
-      const params = { $id: row.id };
-      const metadata = readQuery(metadataQuery, params)[0] || {};
-      const structure = safeJson(metadata.prompt_structure_json);
-      const project = {
-        ...row,
-        metadata,
-        tags: readQuery(tagsQuery, params),
-        // Match enrichProjectTags defaults, including legacy missing arrays.
-        prompt_structure: {
-          ...structure,
-          base_undesired_tags: structure.base_undesired_tags || [],
-          characters: (structure.characters || []).map((character) => ({
-            ...character,
-            prompt_tags: character.prompt_tags || [],
-            undesired_tags: character.undesired_tags || [],
-          })),
-        },
-      };
-      const raw = safeJson(project.metadata?.extra_json);
-      const vibeFingerprint = fingerprintVibes(
-        extractEmbeddedVibes(raw.parsed || raw, project.metadata?.model),
-      );
-      const fingerprints = galleryProjectGroupingFingerprints({
-        ...project,
-        vibe_fingerprint: vibeFingerprint,
-      });
-      if (
-        fingerprints.promptFingerprint === row.prompt_fingerprint &&
-        fingerprints.basePromptFingerprint === row.base_prompt_fingerprint &&
-        vibeFingerprint === row.vibe_fingerprint &&
-        fingerprints.exactGroupFingerprint === row.exact_group_fingerprint
-      )
-        continue;
-      database.run(
-        `UPDATE projects
+    const fingerprints = galleryProjectGroupingFingerprints({
+      ...project,
+      vibe_fingerprint: vibeFingerprint,
+    });
+    if (
+      fingerprints.promptFingerprint === row.prompt_fingerprint &&
+      fingerprints.basePromptFingerprint === row.base_prompt_fingerprint &&
+      vibeFingerprint === row.vibe_fingerprint &&
+      fingerprints.exactGroupFingerprint === row.exact_group_fingerprint
+    )
+      return false;
+    if (verifyOnly) return true;
+    database.run(
+      `UPDATE projects
          SET prompt_fingerprint = $prompt_fingerprint,
              base_prompt_fingerprint = $base_prompt_fingerprint,
              vibe_fingerprint = $vibe_fingerprint,
              exact_group_fingerprint = $exact_group_fingerprint
          WHERE id = $id`,
-        {
-          $id: row.id,
-          $prompt_fingerprint: fingerprints.promptFingerprint,
-          $base_prompt_fingerprint: fingerprints.basePromptFingerprint,
-          $vibe_fingerprint: vibeFingerprint,
-          $exact_group_fingerprint: fingerprints.exactGroupFingerprint,
-        },
-      );
-      changed += 1;
-    }
-    for (const cover of query('SELECT prompt_fingerprint, project_id FROM prompt_group_covers')) {
-      const project = query(
-        'SELECT prompt_fingerprint, exact_group_fingerprint FROM projects WHERE id = $id',
-        { $id: cover.project_id },
-      )[0];
-      if (!project || cover.prompt_fingerprint === project.exact_group_fingerprint) continue;
-      if (
-        cover.prompt_fingerprint === project.prompt_fingerprint &&
-        project.exact_group_fingerprint
-      ) {
-        database.run(
-          `INSERT INTO prompt_group_covers (prompt_fingerprint, project_id) VALUES ($fingerprint, $project_id)
-           ON CONFLICT(prompt_fingerprint) DO NOTHING`,
-          { $fingerprint: project.exact_group_fingerprint, $project_id: cover.project_id },
-        );
-      }
-      database.run('DELETE FROM prompt_group_covers WHERE prompt_fingerprint = $fingerprint', {
-        $fingerprint: cover.prompt_fingerprint,
-      });
-    }
-    clearInvalidGroupCovers();
-    database.run('INSERT OR REPLACE INTO app_meta(key, value) VALUES ($key, $value)', {
-      $key: fingerprintVersionKey,
-      $value: fingerprintVersion,
-    });
-    // Modern writers track cards independently, so a rebuilt card remains valid.
-    // Original 010 triggers only marked fingerprints and still need both invalidations.
-    invalidateCards(full || cardTrackingMissing, legacyFingerprintTracking);
-    database.run(`DELETE FROM app_meta WHERE key GLOB '${fingerprintDirtyPrefix}*'`);
-    if (changed) persist();
+      {
+        $id: row.id,
+        $prompt_fingerprint: fingerprints.promptFingerprint,
+        $base_prompt_fingerprint: fingerprints.basePromptFingerprint,
+        $vibe_fingerprint: vibeFingerprint,
+        $exact_group_fingerprint: fingerprints.exactGroupFingerprint,
+      },
+    );
+    return true;
+  };
+  const confirmFingerprint = (id) => {
+    if (
+      database.prepare('SELECT value FROM app_meta WHERE key=?').get(fingerprintVersionKey)
+        ?.value === fingerprintVersion &&
+      !updateFingerprint(id, true)
+    )
+      database.prepare('DELETE FROM app_meta WHERE key=?').run(fingerprintDirtyPrefix + id);
+  };
+  const consumeFingerprint = (id) => {
+    const changed = updateFingerprint(id);
+    database.run('DELETE FROM app_meta WHERE key=$key', { $key: fingerprintDirtyPrefix + id });
     return changed;
+  };
+  function* fingerprintBatches(force) {
+    let changed = 0;
+    const full =
+      force ||
+      trackingMissing ||
+      query('SELECT value FROM app_meta WHERE key = $key', { $key: fingerprintVersionKey })[0]
+        ?.value !== fingerprintVersion;
+    atomic(() => {
+      if (full)
+        database.run(
+          `INSERT OR IGNORE INTO app_meta(key,value) SELECT '${fingerprintDirtyPrefix}' || id,'1' FROM projects`,
+        );
+      invalidateCards(full || cardTrackingMissing, legacyFingerprintTracking, false);
+      database.run('INSERT OR REPLACE INTO app_meta(key,value) VALUES ($key,$value)', {
+        $key: fingerprintVersionKey,
+        $value: fingerprintVersion,
+      });
+    })();
+    const pending = database.prepare(
+      `SELECT substr(key, ${fingerprintDirtyPrefix.length + 1}) AS id FROM app_meta WHERE key GLOB '${fingerprintDirtyPrefix}*' ORDER BY key LIMIT 64`,
+    );
+    for (;;) {
+      const count = atomic(() => {
+        const batch = pending.all();
+        for (const { id } of batch) if (consumeFingerprint(id)) changed++;
+        return batch.length;
+      })();
+      if (!count) break;
+      yield changed;
+    }
+    atomic(() => {
+      for (const cover of query('SELECT prompt_fingerprint, project_id FROM prompt_group_covers')) {
+        const project = query(
+          'SELECT prompt_fingerprint, exact_group_fingerprint FROM projects WHERE id = $id',
+          { $id: cover.project_id },
+        )[0];
+        if (!project || cover.prompt_fingerprint === project.exact_group_fingerprint) continue;
+        if (
+          cover.prompt_fingerprint === project.prompt_fingerprint &&
+          project.exact_group_fingerprint
+        ) {
+          database.run(
+            `INSERT INTO prompt_group_covers (prompt_fingerprint, project_id) VALUES ($fingerprint, $project_id)
+           ON CONFLICT(prompt_fingerprint) DO NOTHING`,
+            { $fingerprint: project.exact_group_fingerprint, $project_id: cover.project_id },
+          );
+        }
+        database.run('DELETE FROM prompt_group_covers WHERE prompt_fingerprint = $fingerprint', {
+          $fingerprint: cover.prompt_fingerprint,
+        });
+      }
+      clearInvalidGroupCovers();
+    })();
+    return changed;
+  }
+  const backfillPromptFingerprints = (force = true) => {
+    const batches = fingerprintBatches(force);
+    let step = batches.next();
+    while (!step.done) step = batches.next();
+    return step.value;
   };
 
   const loadTrashSummary = () =>
@@ -2092,8 +2267,15 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
      FROM projects WHERE deleted_at != '' ORDER BY deleted_at DESC`,
     );
 
-  backfillPromptFingerprints(false);
+  // Commit the schema and the migration intent together before consuming durable batches.
+  if (trackingMissing || cardTrackingMissing || legacyFingerprintTracking) {
+    database.run('DELETE FROM app_meta WHERE key=$key', { $key: fingerprintVersionKey });
+  }
   commit();
+  startupPhase('fingerprint-backfill');
+  for (const _batch of fingerprintBatches(false)) await yieldCardBuild();
+
+  startupPhase('work-originals');
   const workOriginalsMigration = migrateWorkOriginals(
     connection,
     filePath,
@@ -2106,11 +2288,47 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
         await cardBuild;
       },
       invalidate: () => {
+        lastDictionaryClock = undefined;
         cardDictionarySignature = '';
         cardDictionary = new Map();
         invalidateCards(true);
       },
     }),
+    cardHealth,
+    maintenanceRevision: () => {
+      const version = connection.prepare('PRAGMA data_version').get().data_version;
+      return version + ':' + connection.prepare('SELECT total_changes() AS n').get().n;
+    },
+    async rebuildCards(cancelled, onBatch) {
+      await cardBuild;
+      if (cancelled()) return;
+      atomic(prepareCardCache)();
+      syncCardDictionary();
+      const rows = query('SELECT id FROM projects ORDER BY rowid');
+      const remove = database.prepare('DELETE FROM library_card_cache WHERE project_id=?');
+      onBatch({ total: rows.length, done: 0, rebuilt: 0, skipped: 0 });
+      // Replace one bounded transaction at a time. Canceling leaves the other
+      // rows available and later normal reads can build any still missing rows.
+      for (let start = 0; start < rows.length && !cancelled(); start += 25) {
+        const batch = rows.slice(start, start + 25);
+        const rebuilt = atomic(() => {
+          for (const row of batch) {
+            cardMemory.delete(row.id);
+            skippedCards.delete(row.id);
+            remove.run(row.id);
+          }
+          for (let i = 0; i < batch.length; ) i = buildCardBatch(batch, i);
+          return batch.filter((row) => cardMemory.has(row.id)).length;
+        })();
+        onBatch({
+          total: rows.length,
+          done: batch.length,
+          rebuilt,
+          skipped: batch.length - rebuilt,
+        });
+        await yieldCardBuild();
+      }
+    },
     usage: createUsageStore(connection),
     workOriginalsMigration,
     hasOnboardingHistory: () =>
@@ -2172,6 +2390,7 @@ function initializeDatabase(connection, filePath, backupPath, engineBackupPath, 
       });
       if (projectId) {
         const project = loadProject(projectId);
+        if (invalidStructures.has(projectId)) throw Error('提示词结构损坏，已保留原始记录');
         if (project)
           database.run(
             'UPDATE generation_metadata SET prompt_structure_json = $structure WHERE project_id = $id',

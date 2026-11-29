@@ -4,10 +4,18 @@ import { fitGenerationSize } from '../src/shared/generationSize.ts';
 import { relayRequestModel } from './relay.js';
 import crypto from 'node:crypto';
 import { resolveRelayEndpoints } from '../src/shared/relay.ts';
-import { MODEL_ORDER } from '../src/shared/params.ts';
+import {
+  FREE_STEPS,
+  MEDIUM_FIXED,
+  MODEL_ORDER,
+  PRECISE_COST,
+  validParameterNumber,
+  VIBE_ENCODE_COST,
+  VIBE_EXTRA_COST,
+  VIBE_EXTRA_FREE,
+} from '../src/shared/params.ts';
 import yauzl from 'yauzl';
 import { extractDirectorPngs, DIRECTOR_ZIP_LIMITS } from './directorZip.js';
-import { validParameterNumber, MEDIUM_FIXED } from '../src/shared/params.ts';
 import { CommandError } from './commands/registry.js';
 import { expandV5AutomaticPrompt } from '../src/lib/novelaiAutoPrompt.js';
 
@@ -191,13 +199,12 @@ export function estimateGeneration(request, subscription, count = 1, pendingEnco
   if (!Number.isSafeInteger(count) || count < 1) throw new Error('张数必须是正整数');
   const p = request.parameters;
   const v5 = request.model.startsWith('nai-diffusion-5-');
-  const free =
-    // TODO: verify Opus precise-reference base pricing with an authorized paid experiment.
-    !p.director_reference_images?.length &&
+  // Queue entries send one image per request. Opus covers the eligible base for each image.
+  const freeBase =
     subscription?.active === true &&
     subscription.tier >= 3 &&
     p.width * p.height <= 1048576 &&
-    p.steps <= 28 &&
+    p.steps <= FREE_STEPS &&
     !(v5 && subscription.usage?.isNegative);
   // Formula from the official image client's checkStableDiffusionPrice (2026-10-20).
   const base = Math.ceil(
@@ -208,7 +215,7 @@ export function estimateGeneration(request, subscription, count = 1, pendingEnco
         p.steps *
         (/-medium(?:-inpainting)?$/.test(request.model) ? 1 / 1.06521739 : 1),
   );
-  const basePrice = free
+  const basePrice = freeBase
     ? 0
     : Math.max(
         2,
@@ -223,13 +230,13 @@ export function estimateGeneration(request, subscription, count = 1, pendingEnco
                 : 1),
         ),
       );
-  // TODO: verify multi-image Vibe surcharge; conservatively charge per image.
-  const vibeExtra = 2 * Math.max(0, (p.reference_image_multiple?.length || 0) - 4);
-  const precise = 5 * (p.director_reference_images?.length || 0);
+  const vibeExtra =
+    VIBE_EXTRA_COST * Math.max(0, (p.reference_image_multiple?.length || 0) - VIBE_EXTRA_FREE);
+  const precise = PRECISE_COST * (p.director_reference_images?.length || 0);
   const perImage = basePrice + vibeExtra + precise;
   const parts = {
     base: basePrice * count,
-    encode: pendingEncodes * 2,
+    encode: pendingEncodes * VIBE_ENCODE_COST,
     vibeExtra: vibeExtra * count,
     precise: precise * count,
   };

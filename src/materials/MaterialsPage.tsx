@@ -171,7 +171,7 @@ export function MaterialsPage({
   };
   const copy = (m: Material) =>
     void writeClipboardText(contentText(m)).then(
-      () => notify({ text: `已复制“${m.name}”`, tone: 'success' }),
+      () => notify({ text: `已复制「${m.name}」`, tone: 'success' }),
       (e) => notify({ text: `复制失败：${(e as Error).message}`, tone: 'error' }),
     );
   // 编辑内容：保存是原地改（用过次数不变）；另存为新的放在原来那份下面并展开
@@ -195,7 +195,7 @@ export function MaterialsPage({
         });
         setOpen(item.id);
         scrollTo.current = item.id;
-        notify({ text: `已另存为“${item.name}”`, tone: 'success' });
+        notify({ text: `已另存为「${item.name}」`, tone: 'success' });
       } else {
         setItems((all) => all.map((x) => (x.id === m.id ? item : x)));
         notify({ text: '已保存', tone: 'success' });
@@ -228,7 +228,7 @@ export function MaterialsPage({
       }, UNDO_MS);
       deletes.current.set(m.id, timer);
       notify({
-        text: `已删除${sp(NOUN[m.kind]).trimEnd()}“${m.name}”`,
+        text: `已删除${sp(NOUN[m.kind]).trimEnd()}「${m.name}」`,
         tone: 'success',
         duration: UNDO_MS,
         action: {
@@ -328,8 +328,8 @@ export function MaterialsPage({
     if (query)
       return (
         <div className="empty">
-          <h3>没有找到匹配的{noun}</h3>
-          <p>名称和内容中都不包含“{q.trim()}”。</p>
+          <h3>未找到匹配的{noun}</h3>
+          <p>名称和内容中均不包含「{q.trim()}”。</p>
           <div className="acts">
             <button
               className="btn"
@@ -349,11 +349,11 @@ export function MaterialsPage({
         <p>
           {
             {
-              block: '在工作台中打开块的菜单，选择“存为常用块”，就可以在这里反复使用。',
-              character: '在工作台中打开角色的“更多”菜单，选择“存为角色”，就可以在这里反复使用。',
-              set: '在工作台提示词栏顶部点“整套”，选择“存为整套提示词”，就能把基础提示词、负面和所有角色一起存下来，以后一键套用。',
-              pool: '随机池里放一组可以互换的内容，一行一条：画师串、动作、背景……提示词里的随机块在每张图生成前从中抽取。',
-              vibe: '导入带 Vibe 的图片后，用到的 Vibe 会列在这里。',
+              block: '在工作台中打开块的菜单并选择「存为常用块」，即可在此处反复使用',
+              character: '在工作台中打开角色的「更多」菜单并选择「存为角色」，即可在此处反复使用',
+              set: '在工作台提示词栏顶部点击「整套」并选择「存为整套提示词」，即可将基础提示词、负面和所有角色一并保存，之后一键套用',
+              pool: '随机池用于存放一组可互换的内容，每行一条，如画师串、动作、背景等。提示词中的随机块在每张图片生成前从中抽取',
+              vibe: '导入含 Vibe 的图片后，其中的 Vibe 将列在此处',
             }[kind]
           }
         </p>

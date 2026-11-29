@@ -11,8 +11,6 @@ const STEALTH_HEADER_BYTES = STEALTH_MAGIC_LENGTH + 4;
 const MAX_STEALTH_METADATA_BYTES = 16 * 1024 * 1024;
 
 function parsePngText(buffer) {
-  const signature = buffer.subarray(0, 8).toString('hex');
-  if (signature !== PNG_SIGNATURE) return {};
   const text = {};
   let offset = 8;
   while (offset + 12 <= buffer.length) {
@@ -59,16 +57,16 @@ function readAlphaLsbByte(data, width, height, byteIndex) {
     const streamIndex = byteIndex * 8 + bit;
     const x = Math.floor(streamIndex / height);
     const y = streamIndex % height;
-    value = (value << 1) | (data[(y * width + x) * 4 + 3] & 1);
+    value = (value << 1) | (data[y * width + x] & 1);
   }
   return value;
 }
 
-async function parseStealthPngText(buffer) {
-  if (buffer.subarray(0, 8).toString('hex') !== PNG_SIGNATURE) return {};
+async function parseStealthText(image) {
   try {
-    const { data, info } = await sharp(buffer)
+    const { data, info } = await image
       .ensureAlpha()
+      .extractChannel('alpha')
       .raw()
       .toBuffer({ resolveWithObject: true });
     const capacity = Math.floor((info.width * info.height) / 8);
@@ -112,9 +110,8 @@ async function parseStealthPngText(buffer) {
 }
 
 function parsePngDimensions(buffer) {
-  if (buffer.length < 24 || buffer.subarray(0, 8).toString('hex') !== PNG_SIGNATURE)
+  if (buffer.length < 24 || buffer.subarray(12, 16).toString('ascii') !== 'IHDR')
     return { width: 0, height: 0 };
-  if (buffer.subarray(12, 16).toString('ascii') !== 'IHDR') return { width: 0, height: 0 };
   return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
 }
 
@@ -134,7 +131,19 @@ function first(source, keys, fallback = '') {
   return fallback;
 }
 
-export async function readNovelAIMetadata(filePath, buffer = fs.readFileSync(filePath)) {
+async function readContainerMetadata(buffer) {
+  if (buffer.toString('latin1', 0, 4) === 'RIFF' && buffer.toString('latin1', 8, 12) === 'WEBP') {
+    const image = sharp(buffer);
+    try {
+      const { width, height, hasAlpha } = await image.metadata();
+      // WebP can preserve the original alpha bits even when its RGB data is lossy.
+      return { text: hasAlpha ? await parseStealthText(image) : {}, dimensions: { width, height } };
+    } catch {
+      return { text: {}, dimensions: { width: 0, height: 0 } };
+    }
+  }
+  if (buffer.subarray(0, 8).toString('hex') !== PNG_SIGNATURE)
+    return { text: {}, dimensions: { width: 0, height: 0 } };
   let text = parsePngText(buffer);
   const hasStandardGenerationMetadata = Object.values(text).some((value) => {
     const parsed = safeJson(value);
@@ -162,8 +171,13 @@ export async function readNovelAIMetadata(filePath, buffer = fs.readFileSync(fil
       ].some((key) => Object.hasOwn(parsed, key))
     );
   });
-  if (!hasStandardGenerationMetadata) text = { ...(await parseStealthPngText(buffer)), ...text };
-  const dimensions = parsePngDimensions(buffer);
+  if (!hasStandardGenerationMetadata)
+    text = { ...(await parseStealthText(sharp(buffer))), ...text };
+  return { text, dimensions: parsePngDimensions(buffer) };
+}
+
+export async function readNovelAIMetadata(filePath, buffer = fs.readFileSync(filePath)) {
+  const { text, dimensions } = await readContainerMetadata(buffer);
   const candidates = Object.values(text)
     .map(safeJson)
     .filter((value) => value && typeof value === 'object');

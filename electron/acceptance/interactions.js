@@ -252,11 +252,11 @@ export async function libraryInteractionChecks(env) {
     await context(h, card(records[1].id));
     await check(
       '普通收藏集菜单提供移出入口',
-      `${menu}.textContent.includes('移出这个收藏集')`,
+      `${menu}.textContent.includes('移出此收藏集')`,
       undefined,
       'once',
     );
-    await click('移出这个收藏集', menu);
+    await click('移出此收藏集', menu);
     await wait('document.querySelectorAll(".card").length===0');
     await check(
       '移出收藏集保留图库图片',

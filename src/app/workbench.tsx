@@ -150,7 +150,7 @@ export function useWorkbenchActions({
       acceptWorkbenchProject(result.project, result.source);
       showToast(
         result.metadataMissing
-          ? '剪贴板里的图片没有提示词信息。截图或转存过的图片通常会丢掉这些信息。'
+          ? '剪贴板中的图片没有提示词信息，截图或转存过的图片通常不含这些信息'
           : '已在工作台打开',
         result.metadataMissing ? 'warning' : 'success',
       );
@@ -235,10 +235,7 @@ export function useWorkbenchActions({
         });
       }
       if (result?.metadataMissing)
-        showToast(
-          '剪贴板里的图片没有提示词信息。截图或转存过的图片通常会丢掉这些信息。',
-          'warning',
-        );
+        showToast('剪贴板中的图片没有提示词信息，截图或转存过的图片通常不含这些信息', 'warning');
     },
     [reloadLibrary, showToast],
   );
@@ -247,7 +244,7 @@ export function useWorkbenchActions({
     async (files: DroppedFiles = null, fromClipboard = false) => {
       if (archiveImport || isImportActive(importProgress)) return;
       if (files && !assessDroppedFiles(files).valid) {
-        showToast('只能导入 PNG、JPG、WEBP 图片和 ZIP', 'warning');
+        showToast('仅支持导入 PNG、JPG、WEBP 图片和 ZIP', 'warning');
         return;
       }
       setPage('gallery');
@@ -378,11 +375,11 @@ export function useWorkbenchActions({
             !(await requestConfirmation({
               title: multiple ? `关闭 ${tabs.length} 个标签页？` : '关闭已修改的标签页？',
               message: multiple
-                ? `其中 ${changed} 个有未生成的改动。`
+                ? `其中 ${changed} 个有未生成的修改。`
                 : name
-                  ? `「${name}」的提示词改过了。`
-                  : '这个标签页的提示词改过了。',
-              detail: `关闭后可以在通知里撤销，或按 ${document.documentElement.dataset.platform === 'macos' ? 'Cmd' : 'Ctrl'} Shift T 重新打开。`,
+                  ? `「${name}」的提示词已修改。`
+                  : '此标签页的提示词已修改。',
+              detail: `关闭后可在通知中撤销，或按 ${document.documentElement.dataset.platform === 'macos' ? 'Cmd' : 'Ctrl'} Shift T 重新打开`,
               okText: '关闭',
               checkbox: (checked) => {
                 remember = checked;

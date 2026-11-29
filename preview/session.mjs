@@ -12,10 +12,12 @@ import {
   applyWorkbenchStructure,
   applyWorkbenchLibraryDetails,
 } from '../electron/workbench.js';
+import { workbenchOriginalPaths } from '../electron/libraryMaintenance.js';
 import { createPreviewHandlers } from './handlers.mjs';
+import { createMaintenanceCommands, maintenanceScenario } from './maintenance.mjs';
 import { createBackupManager } from '../electron/backup.js';
 import { resolveExport } from '../electron/libraryExport.js';
-import { CommandError } from '../electron/commands/registry.js';
+import { CommandError, validateCommand } from '../electron/commands/registry.js';
 import { pause } from './services.mjs';
 import { hydrateParameters, normalizeSettings } from '../electron/params.js';
 import { createChatGPT, chatGPTCommands } from '../electron/chatgpt.js';
@@ -72,7 +74,10 @@ export async function createSession(services, images, emit, empty = false) {
       database.saveProjectPrompt(result.imported[0]?.id || result.duplicates[0]?.projectId, draft);
     return result;
   };
+  let generationActive = false;
   const adapter = createPreviewHandlers({
+    maintenanceBusy: () => generationActive || backup.restoring,
+    protectedFiles: () => workbenchOriginalPaths(commands),
     database,
     preferences,
     dataDirectory: directory,
@@ -98,8 +103,11 @@ export async function createSession(services, images, emit, empty = false) {
     preferences,
     generationBaseUrl: services.novel.url,
     handlers: adapter.handlers,
-    busy: () => false,
+    busy: adapter.maintenance.busy,
+    beforeCommand: async (name) => adapter.maintenance.guardCommand(name),
     emit: (event) => {
+      if (event.type === 'generation')
+        generationActive = event.data.jobs.some((j) => ['queued', 'generating'].includes(j.state));
       if (event.type === 'generation' && services.state.outpaintFailSecond)
         for (const job of event.data.jobs)
           if (
@@ -212,8 +220,21 @@ export async function createSession(services, images, emit, empty = false) {
     'backup.restore': (input) => result(() => backup.restore(input.path)),
     'backup.undo': () => result(() => backup.undo()),
   });
-  const dispatch = (name, input = {}, origin = 'ui') =>
-    commands.dispatch(name, input, origin, sender);
+  // 检查图片库（#23）：预览面板选了异常场景时由 preview/maintenance.mjs 模拟；默认走真实命令。
+  const maintenance = createMaintenanceCommands({ database, emit });
+  const dispatch = async (name, input = {}, origin = 'ui') => {
+    if (Object.hasOwn(maintenance, name) && maintenanceScenario.value !== 'real')
+      try {
+        validateCommand(name, input, origin);
+        return { ok: true, data: await maintenance[name](input) };
+      } catch (error) {
+        return {
+          ok: false,
+          error: { code: error.code || 'invalid_input', message: error.message },
+        };
+      }
+    return commands.dispatch(name, input, origin, sender);
+  };
   const call = async (name, input = {}, origin = 'ui') => {
     const r = await dispatch(name, input, origin);
     if (!r.ok) throw Error(`${name}: ${r.error.message}`);

@@ -265,12 +265,12 @@ export async function libraryNamingChecks({ h, database, doubles }) {
       'once',
     );
     await wait(
-      'document.querySelector(".toast:not(.leaving)")?.textContent.includes("已给 6 张图片起名")',
+      'document.querySelector(".toast:not(.leaving)")?.textContent.includes("已为 6 张图片起名")',
       '起名通知已显示',
     );
     await check(
       '完成通知给出实际图片数和撤销',
-      'document.querySelector(".toast:not(.leaving)").textContent.includes("已给 6 张图片起名") && [...document.querySelector(".toast:not(.leaving)").querySelectorAll("button")].some(b=>b.textContent === "撤销")',
+      'document.querySelector(".toast:not(.leaving)").textContent.includes("已为 6 张图片起名") && [...document.querySelector(".toast:not(.leaving)").querySelectorAll("button")].some(b=>b.textContent === "撤销")',
       undefined,
       'once',
     );

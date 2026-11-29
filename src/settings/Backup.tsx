@@ -93,8 +93,8 @@ export function Backup() {
   const undo = async () => {
     if (
       !(await ask({
-        title: '撤回这次恢复？',
-        body: '回到恢复备份之前的数据：图片库记录、作品、收藏集、词典、标签页和设置。恢复之后新做的改动会丢掉。',
+        title: '撤回本次恢复？',
+        body: '将恢复到使用备份之前的数据：图片库记录、作品、收藏集、词典、标签页和设置。恢复后所做的修改将丢失',
         ok: '撤回',
       }))
     )
@@ -114,7 +114,7 @@ export function Backup() {
   return (
     <SetPage
       title="备份与恢复"
-      desc="把提示词、版本、收藏集、词典和设置存成一个文件。换电脑或重装系统时，用它恢复。"
+      desc="将提示词、版本、收藏集、词典和设置保存为一个文件，用于更换电脑或重装系统后恢复"
     >
       <Expand open={!!last}>
         {last && (
@@ -124,7 +124,7 @@ export function Backup() {
               <span>
                 已恢复 {last.fileName}（备份于 {when(last.createdAt)}）
                 {last.missingImages
-                  ? `。${n(last.missingImages)} 张图片在这台电脑上没找到，图片库里显示为"图片缺失"`
+                  ? `。${n(last.missingImages)} 张图片未在本机找到，在图片库中显示为「图片缺失」`
                   : ''}
               </span>
               <span className="sp" />
@@ -134,7 +134,7 @@ export function Backup() {
                 onClick={() => void undo()}
               >
                 {busy === 'undo' && <Icon name="loader-4-line" />}
-                撤回这次恢复
+                撤回本次恢复
               </button>
             </div>
           </div>
@@ -146,10 +146,10 @@ export function Backup() {
         help={
           estimate
             ? [
-                `连图片文件一起打包：${n(estimate.libraryFiles)} 个文件，约 ${bytes(estimate.libraryBytes)}。换电脑请选包含图库。`,
-                `不包含时只有约 ${bytes(estimate.dataBytes)}，恢复时按内容在图片存放位置里找图。`,
+                `将图片文件一并打包：${n(estimate.libraryFiles)} 个文件，约 ${bytes(estimate.libraryBytes)}。更换电脑时请选择包含图库`,
+                `不包含时约 ${bytes(estimate.dataBytes)}，恢复时按内容在图片存放位置中查找图片`,
               ]
-            : '连图片文件一起打包。换电脑请选包含图库。'
+            : '将图片文件一并打包。更换电脑时请选择包含图库'
         }
       >
         <Switch label="包含图库" on={withLibrary} onChange={setWithLibrary} />
@@ -157,7 +157,7 @@ export function Backup() {
       <Col
         feature="backup"
         title="导出"
-        help="持久令牌、中转站 Key、AI 服务的 API Key、ChatGPT 登录和 Mirror酱 CDK 不会放进备份（它们用这台电脑的系统加密保存，换电脑也解不开），恢复后要重新填。"
+        help="备份不包含持久令牌、中转站 Key、AI 服务的 API Key、ChatGPT 登录和 Mirror酱 CDK（这些信息使用本机系统加密保存，无法在其他电脑上解密），恢复后须重新填写"
         after={
           <div className="row">
             <button
@@ -199,8 +199,8 @@ export function Backup() {
       <Col
         title="恢复"
         help={[
-          '恢复会替换现在的数据：图片库记录、作品和版本、收藏集、词典、打开的标签页和设置。不会合并。',
-          '替换前自动留一份现在的数据，下一次恢复之前都可以撤回。图片文件一个都不会删除。',
+          '恢复将替换当前数据：图片库记录、作品和版本、收藏集、词典、打开的标签页和设置，不会合并',
+          '替换前会自动备份当前数据，下次恢复前均可撤回。不会删除任何图片文件',
         ]}
         after={
           <div className="row">
@@ -239,14 +239,14 @@ export function Backup() {
                 {!picked.compatible ? (
                   <div className="banner danger">
                     <Icon name="error-warning-line" />
-                    <span>{picked.reason || '不能用这个备份恢复'}</span>
+                    <span>{picked.reason || '无法使用此备份恢复'}</span>
                   </div>
                 ) : (
                   !picked.includesLibrary && (
                     <div className="banner info">
                       <Icon name="information-line" />
                       <span>
-                        这个备份不含图库：会按内容在图片存放位置里找图，找不到的显示为"图片缺失"。
+                        此备份不含图库：将按内容在图片存放位置中查找图片，未找到的显示为「图片缺失」
                       </span>
                     </div>
                   )
@@ -257,7 +257,7 @@ export function Backup() {
                     disabled={!picked.compatible || !!busy}
                     onClick={() => void restore()}
                   >
-                    用这个备份替换现在的数据
+                    使用此备份替换当前数据
                   </button>
                   <button className="btn quiet sm" onClick={() => setPicked(null)}>
                     取消

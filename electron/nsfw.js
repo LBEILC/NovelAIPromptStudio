@@ -1,3 +1,4 @@
+import { validStructure } from './recordShape.js';
 import { DEFAULT_NSFW_TAGS, normalizeNsfwWord, positiveNsfwTags } from '../src/shared/nsfw.ts';
 
 // Separate, additive table: older applications can continue reading and writing projects.
@@ -17,7 +18,11 @@ export function createNsfwStore(connection) {
   const input = (project) => {
     const base_prompt_raw =
       project.prompt_structure?.base_prompt_raw ?? project.metadata?.prompt_raw ?? '';
-    const characters = (project.prompt_structure?.characters || []).map((c) => ({
+    const characters = (
+      Array.isArray(project.prompt_structure?.characters)
+        ? project.prompt_structure.characters.filter(Boolean)
+        : []
+    ).map((c) => ({
       prompt_raw: c.prompt_raw || '',
     }));
     const raw = JSON.stringify([base_prompt_raw, ...characters.map((c) => c.prompt_raw)]);
@@ -55,10 +60,11 @@ export function createNsfwStore(connection) {
       .prepare(
         'SELECT p.id, m.prompt_raw, m.prompt_structure_json FROM projects p LEFT JOIN generation_metadata m ON m.project_id = p.id',
       )
-      .all()) {
+      .iterate()) {
       let structure = {};
       try {
-        structure = JSON.parse(row.prompt_structure_json || '{}');
+        const parsed = JSON.parse(row.prompt_structure_json || '{}');
+        if (validStructure(parsed)) structure = parsed;
       } catch {
         /* Legacy empty metadata. */
       }

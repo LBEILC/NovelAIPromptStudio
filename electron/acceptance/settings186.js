@@ -67,11 +67,11 @@ export async function trash186Checks({ h }) {
   await h.click('图片库', 'document.querySelector(".tb")');
   await h.click('回收站', 'document.querySelector(".libp .side")');
   await h.wait(
-    'document.querySelector(".libp")?.textContent.includes("超过 30 天的会自动永久删除")',
+    'document.querySelector(".libp")?.textContent.includes("超过 30 天的图片将自动永久删除")',
   );
   await h.check(
     '091-24 回收站显示已启用三十天自动清理说明',
-    'document.querySelector(".libp").textContent.includes("超过 30 天的会自动永久删除")',
+    'document.querySelector(".libp").textContent.includes("超过 30 天的图片将自动永久删除")',
   );
   await call('settings.library.save', { trashAutoCleanup: previous });
   await h.click('全部图片', 'document.querySelector(".libp .side")');

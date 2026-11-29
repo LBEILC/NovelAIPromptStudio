@@ -200,11 +200,11 @@ export async function libraryFinishChecks({
     `(()=>{document.querySelector('.lib-grid-col > .scroll').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:window.__invalidLibraryDrop,clientX:400,clientY:300}));delete window.__invalidLibraryDrop;})()`,
   );
   await wait(
-    'document.querySelector(".toasts").textContent.includes("只能导入 PNG、JPG、WEBP 图片和 ZIP")',
+    'document.querySelector(".toasts").textContent.includes("仅支持导入 PNG、JPG、WEBP 图片和 ZIP")',
   );
   await check(
     '不支持文件显示已定导入提示',
-    'document.querySelector(".toasts").textContent.includes("只能导入 PNG、JPG、WEBP 图片和 ZIP") && !document.querySelector(".dropzone")',
+    'document.querySelector(".toasts").textContent.includes("仅支持导入 PNG、JPG、WEBP 图片和 ZIP") && !document.querySelector(".dropzone")',
     undefined,
     'once',
   );

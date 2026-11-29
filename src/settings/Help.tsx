@@ -21,7 +21,7 @@ const KEYS: [string, [string, ...string[][]][]][] = [
   [
     '通用',
     [
-      ['打开图片；在图片库里是导入', ['Mod', 'I']],
+      ['打开图片；在图片库中为导入', ['Mod', 'I']],
       ['从剪贴板打开或导入图片', ['Mod', 'V']],
       ['聚焦搜索框', ['Mod', 'K']],
       ['下一个 / 上一个标签页', ['Mod', 'Tab'], ['Mod', 'Shift', 'Tab']],
@@ -34,7 +34,7 @@ const KEYS: [string, [string, ...string[][]][]][] = [
     [
       ['切换按块 / 按文本编辑', ['Mod', 'E']],
       ['移动当前 Tag 或块', ['Alt', '方向键']],
-      ['在这一版的图之间切换', ['←'], ['→']],
+      ['在当前版本的图片之间切换', ['←'], ['→']],
       ['取消选择', ['Esc']],
     ],
   ],
@@ -43,8 +43,8 @@ const KEYS: [string, [string, ...string[][]][]][] = [
     [
       ['在图片之间移动', ['方向键']],
       ['在工作台打开', ['Enter']],
-      ['看大图', ['Space']],
-      ['大图里换一张 / 换一组', ['← →'], ['↑ ↓']],
+      ['查看大图', ['Space']],
+      ['在大图中切换图片 / 切换分组', ['← →'], ['↑ ↓']],
       ['全选图片', ['Mod', 'A']],
       ['取消选择；关闭大图', ['Esc']],
     ],
@@ -113,7 +113,7 @@ export function Help({ onGo }: { onGo: (target: FeatureTarget) => void }) {
   const go = (f: Feature) => {
     onGo(f.go);
     void pointAt(f.point).then((found) => {
-      if (!found) notify({ text: `${f.name}在：${f.where}`, tone: 'info', duration: 6000 });
+      if (!found) notify({ text: `${f.name}位于：${f.where}`, tone: 'info', duration: 6000 });
     });
   };
   const open = (url: string) =>
@@ -182,7 +182,7 @@ export function Help({ onGo }: { onGo: (target: FeatureTarget) => void }) {
             <span className="sp" />
             <button className="btn quiet sm" data-onboard="replay" onClick={replayOnboarding}>
               <Icon name="play-circle-line" />
-              重新看引导
+              重新查看引导
             </button>
           </div>
           <Seg
@@ -237,16 +237,14 @@ export function Help({ onGo }: { onGo: (target: FeatureTarget) => void }) {
                 </div>
               ))
             ) : (
-              <p className="help feat-none">没有找到"{q.trim()}"相关的功能</p>
+              <p className="help feat-none">未找到「{q.trim()}」相关的功能</p>
             )}
           </div>
         </div>
       )}
       {tab === 'keys' && (
         <div className="help-pane" data-enter="fade">
-          <div className="help">
-            macOS 上 Ctrl 对应 Command。在输入框里，Ctrl V 仍然是普通的粘贴。
-          </div>
+          <div className="help">macOS 中 Ctrl 对应 Command。在输入框中，Ctrl V 仍为普通粘贴</div>
           <div className="help-keys">
             {KEYS.map(([group, rows]) => (
               <div className="key-group" key={group}>
@@ -273,7 +271,7 @@ export function Help({ onGo }: { onGo: (target: FeatureTarget) => void }) {
       )}
       {tab === 'feedback' && (
         <div className="help-pane" data-enter="fade">
-          <Row title="报告问题或提出建议" help="会在浏览器里打开 GitHub，不会自动附带任何数据">
+          <Row title="报告问题或提出建议" help="将在浏览器中打开 GitHub，不会自动附带任何数据">
             <span className="row">
               <button
                 className="btn sm"
@@ -291,7 +289,7 @@ export function Help({ onGo }: { onGo: (target: FeatureTarget) => void }) {
               </button>
             </span>
           </Row>
-          <Row title="诊断信息" help="只包含软件版本和操作系统，不包含图片、提示词和路径">
+          <Row title="诊断信息" help="仅包含软件版本和操作系统，不包含图片、提示词和路径">
             <button className="btn quiet sm" onClick={() => void copy()}>
               复制
             </button>

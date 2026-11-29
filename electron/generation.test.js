@@ -232,6 +232,58 @@ describe('generation request contract', () => {
       false,
     );
   });
+  it.each([
+    // width, height, steps, references, queued images, base per image, total Anlas
+    [832, 1216, 28, 1, 1, 0, 5],
+    [832, 1216, 28, 3, 1, 0, 15],
+    [832, 1216, 28, 1, 2, 0, 10],
+    [1024, 1024, 28, 1, 1, 0, 5],
+    [1024, 1536, 28, 1, 1, 45, 50],
+    [832, 1216, 29, 1, 1, 30, 35],
+  ])(
+    'prices V5 %ix%i at %i steps with %i references for %i images',
+    (width, height, steps, refs, count, base, anlas) => {
+      const request = {
+        model,
+        parameters: { width, height, steps, director_reference_images: Array(refs).fill('image') },
+      };
+      expect(estimateGeneration(request, subscription, count)).toEqual({
+        anlas,
+        perImage: anlas / count,
+        free: false,
+        count,
+        parts: { base: base * count, precise: 5 * refs * count, encode: 0, vibeExtra: 0 },
+      });
+    },
+  );
+  it.each([null, { active: true, tier: 2 }, { ...subscription, usage: { isNegative: true } }])(
+    'charges both the V5 base and reference when Opus cannot cover the base (%j)',
+    (account) => {
+      const request = { model, parameters: { ...raw, director_reference_images: ['image'] } };
+      expect(estimateGeneration(request, account)).toMatchObject({
+        anlas: 35,
+        parts: { base: 30, precise: 5 },
+      });
+    },
+  );
+  it('adds independent surcharge components per image and pending encodes once', () => {
+    // The request builder rejects mixed references. Exercise only the arithmetic here.
+    const request = {
+      model: 'nai-diffusion-4-5-full',
+      parameters: {
+        ...raw,
+        reference_image_multiple: Array(5).fill('vibe'),
+        director_reference_images: ['image'],
+      },
+    };
+    expect(estimateGeneration(request, subscription, 2, 1)).toEqual({
+      anlas: 16,
+      perImage: 7,
+      count: 2,
+      free: false,
+      parts: { base: 0, vibeExtra: 4, precise: 10, encode: 2 },
+    });
+  });
   it('does not leak an HTTP error body or automatically retry', async () => {
     let calls = 0;
     const client = createNovelAIClient({

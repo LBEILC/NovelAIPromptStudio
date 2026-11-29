@@ -461,12 +461,12 @@ describe('reference encoding and pricing', () => {
       'style',
     );
     expect(estimateGeneration(request, { active: true, tier: 3 }, 2).parts).toEqual({
-      base: 34,
+      base: 0,
       precise: 10,
       encode: 0,
       vibeExtra: 0,
     });
-    p.references.vibes.push({});
+    p.references.vibes = Array.from({ length: 5 }, () => ({}));
     await expect(buildProjectRequest(p, blankLibrary)).rejects.toThrow('不能同时');
   });
   for (const [model, steps, price] of [

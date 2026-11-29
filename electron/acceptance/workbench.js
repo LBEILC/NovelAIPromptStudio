@@ -828,7 +828,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   const dirty = original.tabs.slice(1).filter((t) => t.hasChanges).length;
   await tabMenu('关闭其他标签页');
   await wait(
-    `document.querySelectorAll('[role=dialog]:not(.leaving *)').length===1 && ${dialog}.textContent.includes("其中 ${dirty} 个有未生成的改动。")`,
+    `document.querySelectorAll('[role=dialog]:not(.leaving *)').length===1 && ${dialog}.textContent.includes("其中 ${dirty} 个有未生成的修改。")`,
   );
   await click('关闭', dialog);
   await wait(`(${session}).tabs.length===1`);

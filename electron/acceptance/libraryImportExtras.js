@@ -1,7 +1,9 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
-import { clipboard, nativeImage } from 'electron';
+import { clipboard } from 'electron';
+import { rawClipboardFormatForImage } from '../assetFiles.js';
+import { createStealthImage } from '../fixtures/stealthImage.js';
 import { pauseFileRead } from './readGate.js';
 
 export async function libraryImportExtras({ h, database, doubles, mode, files, reduced, click }) {
@@ -16,15 +18,20 @@ export async function libraryImportExtras({ h, database, doubles, mode, files, r
     undefined,
     'once',
   );
-  clipboard.writeImage(
-    nativeImage.createFromPath(files[0]).resize({ width: 355 + Number(reduced) }),
-  );
+  const prompt = `paper lighthouse, variation ${Number(reduced)}`;
+  const webp = await createStealthImage({ Comment: JSON.stringify({ prompt, seed: 37 }) })
+    .webp()
+    .toBuffer();
+  clipboard.writeBuffer(rawClipboardFormatForImage('sample.webp'), webp);
   await click('更多导入方式', scope);
   await click('从剪贴板导入', 'document.querySelector(".menu:not(.leaving)")');
   await h.until(() => database.loadLibrary('all').length === before + 1, '菜单从剪贴板导入');
   await check(
-    '小箭头菜单从剪贴板导入',
-    () => database.loadLibrary('all').length === before + 1,
+    '从剪贴板导入 WebP 后保存其提示词和种子',
+    () =>
+      database
+        .loadLibrary('all')
+        .some(({ metadata }) => metadata.prompt_raw === prompt && metadata.seed === '37'),
     undefined,
     'once',
   );

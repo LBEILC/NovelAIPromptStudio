@@ -73,7 +73,7 @@ export async function generation186Checks({ h, generationService }) {
       async () => (await queued()).find((j) => j.id === second.id)?.count === 8,
     );
     const menu = async (id, label) => {
-      await h.click('这一项的操作', row(id));
+      await h.click('此项的操作', row(id));
       await h.click(label, menuRoot);
     };
     await menu(second.id, '暂缓');

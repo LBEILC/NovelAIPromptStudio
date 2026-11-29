@@ -1,3 +1,4 @@
+import { validStructure } from './recordShape.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -65,17 +66,34 @@ export function migrateWorkOriginals(
   const key = 'work_originals_v1';
   if (connection.prepare('SELECT 1 FROM app_meta WHERE key=?').get(key))
     return { repaired: 0, skipped: 0, alreadyApplied: true };
-  const roots = connection
-    .prepare('SELECT work_id,snapshot_json FROM work_versions WHERE parent_id IS NULL')
-    .all()
-    .filter((row) => {
-      const p = JSON.parse(row.snapshot_json);
-      return (
-        p.image_path &&
-        path.basename(path.dirname(p.image_path)) === 'workbench-temp' &&
-        !fs.existsSync(p.image_path)
-      );
-    });
+  let malformed = 0;
+  const roots = [];
+  const snapshot = connection.prepare('SELECT snapshot_json FROM work_versions WHERE id=?');
+  for (const row of connection
+    .prepare(
+      `SELECT id,work_id,
+    CASE WHEN json_valid(snapshot_json) THEN json_type(snapshot_json) END AS kind,
+    CASE WHEN json_valid(snapshot_json) THEN json_extract(snapshot_json,'$.image_path') END AS file
+    FROM work_versions WHERE parent_id IS NULL`,
+    )
+    .iterate()) {
+    if (row.kind !== 'object' || (row.file != null && typeof row.file !== 'string')) {
+      malformed++;
+      continue;
+    }
+    if (
+      !row.file ||
+      path.basename(path.dirname(row.file)) !== 'workbench-temp' ||
+      fs.existsSync(row.file)
+    )
+      continue;
+    const project = JSON.parse(snapshot.get(row.id).snapshot_json);
+    if (project.prompt_structure != null && !validStructure(project.prompt_structure)) {
+      malformed++;
+      continue;
+    }
+    roots.push({ work_id: row.work_id, project });
+  }
   const library = roots.length
     ? connection
         .prepare("SELECT id FROM projects WHERE deleted_at='' ")
@@ -84,7 +102,7 @@ export function migrateWorkOriginals(
         .filter((p) => fs.existsSync(p.image_path))
     : [];
   const repairs = roots.flatMap((row) => {
-    const matches = library.filter((p) => sameOriginalMetadata(JSON.parse(row.snapshot_json), p));
+    const matches = library.filter((p) => sameOriginalMetadata(row.project, p));
     return matches.length === 1 ? [{ workId: row.work_id, image: matches[0] }] : [];
   });
   // Publish a durable, exclusive backup before writing either repairs or the migration marker.
@@ -108,7 +126,7 @@ export function migrateWorkOriginals(
   connection.exec('SAVEPOINT work_originals_migration');
   try {
     for (const repair of repairs) versions.bindOriginal(repair.workId, repair.image);
-    const result = { repaired: repairs.length, skipped: roots.length - repairs.length };
+    const result = { repaired: repairs.length, skipped: malformed + roots.length - repairs.length };
     connection.prepare('INSERT INTO app_meta VALUES (?,?)').run(key, JSON.stringify(result));
     connection.exec('RELEASE work_originals_migration');
     return result;

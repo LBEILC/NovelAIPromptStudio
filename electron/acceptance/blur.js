@@ -57,7 +57,7 @@ export async function blurChecks({ h, database, mode, trayController }) {
   if (mode.phase > 0) {
     await gallery();
     if (mode.phase === 1) {
-      await settled('重启进程保留只模糊 NSFW', blurred(ids[0]));
+      await settled('重启进程保留仅模糊 NSFW', blurred(ids[0]));
       await check(
         '重启后的保存模式为 NSFW 且一键开关关闭',
         `window.studio.invoke('settings.blur.get',{}).then(r=>r.ok && r.data.mode==='nsfw' && !r.data.quickAll)`,
@@ -131,7 +131,7 @@ export async function blurChecks({ h, database, mode, trayController }) {
     '默认关闭且标题栏开关未选中',
     `!document.querySelector('img[data-blur]') && document.querySelector('[data-blur-toggle]')?.getAttribute('aria-pressed')==='false'`,
   );
-  await setMode('只模糊 NSFW');
+  await setMode('仅模糊 NSFW');
   await settled(
     '只模糊带 NSFW 提示词的图片并提供眼睛按钮',
     `${blurred(ids[0])} && !!document.querySelector('${card(ids[0])} [data-blur-eye]') && ${clear(ids[1])} && ${clear(ids[2])}`,
@@ -153,7 +153,7 @@ export async function blurChecks({ h, database, mode, trayController }) {
     '工作台舞台按 NSFW 模糊',
     `document.querySelector('img[data-stage]')?.hasAttribute('data-blur') && !!document.querySelector('.versions img[data-blur]')`,
   );
-  await click('[aria-label="显示这个标签页的图"]');
+  await click('[aria-label="显示此标签页的图片"]');
   await settled(
     '显示标签页后舞台和版本栏都显示原图',
     `!!document.querySelector('img[data-stage]') && !!document.querySelector('.versions img') && !document.querySelector('.wb-body img[data-blur]') && !document.querySelector('.tabs [aria-selected=true] img[data-blur]')`,
@@ -203,7 +203,7 @@ export async function blurChecks({ h, database, mode, trayController }) {
   await wait('!document.querySelector(".nsfw-dlg")');
   await gallery();
   await settled('编辑敏感词后手动安全标记仍优先', clear(ids[0]));
-  await setMode('所有图片都模糊');
+  await setMode('模糊所有图片');
   await settled(
     '所有图片模式锁定标题栏开关',
     `document.querySelector('[data-blur-toggle]')?.getAttribute('aria-disabled')==='true' && [...document.querySelectorAll('.card img')].every(n=>n.hasAttribute('data-blur'))`,
@@ -270,7 +270,7 @@ export async function blurChecks({ h, database, mode, trayController }) {
     `document.querySelector('.toast-stack').dispatchEvent(new PointerEvent('pointerout',{bubbles:true}))`,
   );
   await mark(ids[0], '恢复自动判定');
-  await setMode('只模糊 NSFW');
+  await setMode('仅模糊 NSFW');
   await settled('准备跨进程 NSFW 持久化状态', blurred(ids[0]));
   await h.input('.gallery-search input', '');
 }

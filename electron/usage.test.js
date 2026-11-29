@@ -158,3 +158,25 @@ it('keeps relay quota totals scoped to the current address and excludes legacy r
     connection.close();
   }
 });
+
+it('isolates malformed usage rows without changing the ledger', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const store = createUsageStore(db);
+    const createdAt = new Date().toISOString();
+    store.add({ ...record, createdAt });
+    for (const [i, payload] of ['{', 'null', '[]', '{"images":"3"}'].entries())
+      db.prepare('INSERT INTO generation_usage VALUES(?,?,?,?,?)').run(
+        String(i),
+        createdAt,
+        'invalid',
+        null,
+        payload,
+      );
+    expect(store.summary()).toMatchObject({ invalidRecords: 4, images: 1, anlas: 3 });
+    expect(store.daily(1).invalidRecords).toBe(4);
+    expect(db.prepare('SELECT count(*) AS n FROM generation_usage').get().n).toBe(5);
+  } finally {
+    db.close();
+  }
+});

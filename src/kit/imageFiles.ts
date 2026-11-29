@@ -49,7 +49,7 @@ export const imageFileMenu = (target: ImageFileTarget, notify: Notify): MenuEntr
             target.path || (await invokeUI('library.get', { id: target.id! })).project.image_path;
           await invokeUI('file.reveal', { path });
         } catch (e) {
-          fail(e, '找不到这张图片的文件');
+          fail(e, '未找到此图片的文件');
         }
       },
     },

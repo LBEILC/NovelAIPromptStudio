@@ -47,29 +47,29 @@ export function useSharedTrash() {
     const allNamed = names.every((n) => namedWork(n)) && names.length <= 2;
     const rest = ids.length - shared.length;
     const one = shared.length === 1;
-    const where = allNamed ? `「${names.join('」「')}」` : '别的作品';
+    const where = allNamed ? `「${names.join('」「')}」` : '其他作品';
     const title = workId
       ? one
-        ? `这张图也在${where}里`
-        : `其中 ${shared.length} 张也在${where}里`
+        ? `此图片也在${where}中`
+        : `其中 ${shared.length} 张也在${where}中`
       : one
-        ? `这张图在 ${otherWorks.size} 个作品里`
-        : `其中 ${shared.length} 张在几个作品里`;
+        ? `此图片在 ${otherWorks.size} 个作品中`
+        : `其中 ${shared.length} 张在多个作品中`;
     const roles = [...new Set((one ? elsewhere : []).map(role))];
     const body = one
       ? `它${workId ? '也' : ''}是${roles.join('，也是')}。`
       : allNamed
-        ? `这几张也在${where}里。`
-        : `这几张也在另外 ${otherWorks.size} 个作品里。`;
+        ? `这些图片也在${where}中。`
+        : `这些图片也在另外 ${otherWorks.size} 个作品中。`;
     return new Promise((resolve) => {
       answer.current = (choice) => resolve({ choice, shared });
       setShown({
         title,
         body: workId
           ? `${body}${rest ? `其余 ${rest} 张照常移入回收站。` : ''}`
-          : `${body}移入回收站后各处都没有了。`,
+          : `${body}移入回收站后将从所有位置移除。`,
         // 按钮不带作品名：名字可能很长，弹框里"这个作品"已经清楚
-        detach: here ? '只从这个作品里去掉' : '',
+        detach: here ? '仅从此作品中移除' : '',
         trash: one ? '移入回收站' : '全部移入回收站',
       });
     });

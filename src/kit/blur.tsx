@@ -159,7 +159,7 @@ export function BlurEye({
   tab?: boolean;
   onReveal: () => void;
 }) {
-  const label = tab ? '显示这个标签页的图' : '显示这张图';
+  const label = tab ? '显示此标签页的图片' : '显示此图片';
   return (
     <button
       type="button"
@@ -194,7 +194,7 @@ export function BlurToggle() {
   return (
     <button
       className={`btn quiet sm icon tb-blur ${on ? 'on' : ''}`}
-      aria-label={locked ? '设置里选了所有图片都模糊' : on ? '恢复显示' : '模糊所有图片'}
+      aria-label={locked ? '已在设置中选择模糊所有图片' : on ? '恢复显示' : '模糊所有图片'}
       aria-pressed={on}
       aria-disabled={locked || undefined}
       data-blur-toggle=""

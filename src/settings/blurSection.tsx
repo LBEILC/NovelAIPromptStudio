@@ -23,13 +23,13 @@ export function BlurRows() {
     });
   return (
     <>
-      <Row feature="blur" title="图片模糊" help="只影响显示：复制、导出、备份拿到的都是原图">
+      <Row feature="blur" title="图片模糊" help="仅影响显示，复制、导出和备份的均为原图">
         <Seg
           label="图片模糊"
           items={[
             ['off', '关闭'],
-            ['nsfw', '只模糊 NSFW'],
-            ['all', '所有图片都模糊'],
+            ['nsfw', '仅模糊 NSFW'],
+            ['all', '模糊所有图片'],
           ]}
           value={picked ?? s?.mode ?? 'off'}
           onChange={(mode) => {
@@ -42,7 +42,7 @@ export function BlurRows() {
       </Row>
       <Row
         title="敏感词"
-        help={`正向提示词里有这些 Tag 就算 NSFW，负面提示词里的不算${s ? ` · ${s.words.length} 个` : ''}`}
+        help={`正面提示词中包含这些 Tag 时视为 NSFW，负面提示词中的不计入${s ? ` · ${s.words.length} 个` : ''}`}
       >
         <button className="btn" disabled={!s} onClick={() => setEditing(true)}>
           编辑…
@@ -99,8 +99,8 @@ function WordsDialog({
     <Dialog open={open} onClose={onClose} label="敏感词" className="nsfw-dlg">
       <h3>敏感词</h3>
       <p>
-        正向提示词和角色提示词里出现这些 Tag，图片就算 NSFW。只认完整的
-        Tag，不分大小写，下划线当空格； 负面提示词里的、权重是负数的不算。手动标记过的图不受影响。
+        正面提示词和角色提示词中出现这些 Tag 时，图片视为 NSFW。仅匹配完整的
+        Tag，不区分大小写，下划线视为空格；负面提示词中的和权重为负数的不计入。手动标记过的图片不受影响
       </p>
       <div className="nsfw-words scroll">
         {words.length ? (
@@ -109,7 +109,7 @@ function WordsDialog({
               {w}
               <button
                 className="btn quiet icon"
-                aria-label={`去掉 ${w}`}
+                aria-label={`移除 ${w}`}
                 onClick={() => setWords(words.filter((x) => x !== w))}
               >
                 <Icon name="close-line" />
@@ -117,14 +117,14 @@ function WordsDialog({
             </span>
           ))
         ) : (
-          <span className="help">没有敏感词时，不会自动把任何图判定为 NSFW</span>
+          <span className="help">没有敏感词时，不会自动将任何图片判定为 NSFW</span>
         )}
       </div>
       <div className="nsfw-add">
         <label className="field sm">
           <input
             value={text}
-            placeholder="加一个 Tag，可以用逗号分开写几个"
+            placeholder="输入 Tag，多个 Tag 用逗号分隔"
             aria-label="添加敏感词"
             autoComplete="off"
             spellCheck={false}

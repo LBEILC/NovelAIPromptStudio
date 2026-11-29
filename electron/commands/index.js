@@ -49,6 +49,7 @@ import { saveWorkbenchImage } from './saveWorkbenchImage.js';
 /** @typedef {{source:'ui'|'agent', sender?:Electron.WebContents}} Caller */
 /** @typedef {{[K in Name]:(input:import('../../src/shared/commands').CommandInput<K>, caller:Caller)=>Promise<import('../../src/shared/commands').CommandOutput<K>>|import('../../src/shared/commands').CommandOutput<K>}} Handlers */
 /** @typedef {{
+ * startupPhase?:(phase:string)=>void,
  * directory:string, version:string,
  * network?:ReturnType<import('../network.js').createNetworkManager>, fetcher?:typeof fetch,
  * readImage:(path:string)=>Promise<Project>, readSource:(source:Source)=>Promise<Project>,
@@ -66,6 +67,7 @@ import { saveWorkbenchImage } from './saveWorkbenchImage.js';
 export async function createCommands(services) {
   if (services.preferences)
     services.database.nsfw.setWords(services.preferences.blurSettings().words);
+  services.startupPhase?.('command-session');
   const store = await openCommandSession(services.directory, async (source) =>
     hydrateParameters(await services.readSource(source)),
   );
@@ -732,7 +734,9 @@ export async function createCommands(services) {
   });
   const trashMaintenance = createTrashMaintenance({ services, emit });
   const random = randomCommands({ services, store, tab, edit, locate, unlocked, emit });
+  services.startupPhase?.('queue-recovery');
   await generation.ready?.();
+  services.startupPhase?.('command-services');
   await trashMaintenance.start();
   Object.assign(
     handlers,

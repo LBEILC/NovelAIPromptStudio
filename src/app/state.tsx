@@ -6,6 +6,7 @@ import type { MenuEntry } from '../kit/menu';
 import { useSwap } from '../kit/motion';
 import { useNotifications } from '../kit/toast';
 import { invokeResult } from '../lib/commands';
+import { LIBRARY_HEALTH, reportLibraryHealth, type LibraryHealth } from '../lib/libraryHealth';
 import { DEFAULT_GALLERY_FILTERS } from '../lib/galleryFilters.js';
 import { useStudioReducedMotion } from '../lib/motion.js';
 import { repairLegacyPromptTags } from '../lib/prompt.js';
@@ -22,6 +23,7 @@ import { useLibraryState } from '../state/library';
 import { useLibraryCacheProgress } from '../state/libraryCacheProgress';
 import { onNetworkChange } from '../state/network';
 import { useWorkbenchState } from '../state/workbench';
+import { requestLibraryCheck } from '../settings/libraryCheckRequest';
 import { Confirmation, LegacyMenuItem, LocalImportProgress, studio } from './shared';
 
 export function useAppState() {
@@ -88,6 +90,58 @@ export function useAppState() {
   const notify = useNotifications();
   const notificationTarget = useRef({ page, notify });
   notificationTarget.current = { page, notify };
+  // 读图片库时跳过了读不出来的记录、工作台只读或今日用量无法确认（doc/design.md 2.51，#23）：各通知一次，
+  // 「检查」跳到设置 → 图片库并自动检查。来源见 lib/libraryHealth.ts；主进程（和预览面板）也可以发同样形状的
+  // 命令事件 { type: 'library-health', skippedRecords?, readOnlyTabs?, usageUnknown? }
+  useEffect(() => {
+    const show = (event: LibraryHealth) => {
+      const { notify } = notificationTarget.current;
+      const check = {
+        label: '检查',
+        onClick: () => {
+          requestLibraryCheck();
+          setMenuDestination({ section: 'storage' });
+          setPage('settings');
+        },
+      };
+      if (event.readOnlyTabs !== undefined)
+        notify({
+          text: event.readOnlyTabs
+            ? `工作台中 ${event.readOnlyTabs.toLocaleString('en-US')} 个作品无法读取，已暂停保存工作台，原记录不会被覆盖`
+            : '工作台记录无法读取，已暂停保存工作台，原记录不会被覆盖',
+          tone: 'error',
+          duration: 8000,
+        });
+      if (event.skippedRecords)
+        notify({
+          text: `${event.skippedRecords.toLocaleString('en-US')} 张图片的信息无法读取，已暂时跳过`,
+          tone: 'info',
+          action: check,
+        });
+      if (event.usageUnknown)
+        notify({
+          text: '无法确认今日用量，已暂停付费生成',
+          tone: 'error',
+          action: {
+            label: '查看',
+            onClick: () => {
+              setMenuDestination({ section: 'novelai' });
+              setPage('settings');
+            },
+          },
+        });
+    };
+    const onLocal = (e: Event) => show((e as CustomEvent<LibraryHealth>).detail);
+    addEventListener(LIBRARY_HEALTH, onLocal);
+    const off = studio.onCommandEvent?.((e) => {
+      const event = e as unknown as { type: string } & LibraryHealth;
+      if (event.type === 'library-health') reportLibraryHealth(event);
+    });
+    return () => {
+      removeEventListener(LIBRARY_HEALTH, onLocal);
+      off?.();
+    };
+  }, []);
   // 网络设置切换的结果（doc/design.md 2.11）：保存后可能要等任务做完才切换，用户已经去了别的页，所以在这里通知
   useEffect(() => {
     let previous = '';
@@ -100,7 +154,7 @@ export function useAppState() {
         target.notify({ text: '网络设置已生效', tone: 'success', source: 'background' });
       else if (state.phase === 'error')
         target.notify({
-          text: '网络设置切换失败，仍在使用原来的设置',
+          text: '网络设置切换失败，仍在使用原设置',
           tone: 'error',
           source: 'background',
         });
@@ -219,7 +273,7 @@ export function useAppState() {
     else if (!libraryLoading && cacheWasVisible.current) {
       cacheWasVisible.current = false;
       notificationTarget.current.notify({
-        text: '图片库已整理好',
+        text: '已整理图片库',
         tone: 'success',
         source: 'background',
       });

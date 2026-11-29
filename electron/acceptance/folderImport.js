@@ -81,7 +81,7 @@ export async function folderImportChecks({ h, mode, doubles, database }) {
   await open();
   await h.check(
     '再次扫描将三个收藏集合并到已有收藏集',
-    `${folderDialog}.querySelectorAll('[data-tip^="并进已有的收藏集"]').length===3`,
+    `${folderDialog}.querySelectorAll('[data-tip^="并入已有的收藏集"]').length===3`,
   );
   await h.click('导入 5 张', folderDialog);
   await h.wait(

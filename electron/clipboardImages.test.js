@@ -3,6 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createStealthImage } from './fixtures/stealthImage.js';
+import { readWorkbenchImage } from './workbench.js';
 
 const clipboardMock = vi.hoisted(() => ({
   availableFormats: vi.fn(() => []),
@@ -46,6 +48,31 @@ afterEach(() => {
 });
 
 describe('clipboard image reading', () => {
+  it('opens a raw WebP from the clipboard in the workbench with its generation metadata', async () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nai-clipboard-'));
+    temporaryDirectories.push(directory);
+    const original = await createStealthImage({
+      Comment: JSON.stringify({ prompt: 'paper kite', uc: 'torn paper', seed: 123 }),
+    })
+      .webp()
+      .toBuffer();
+    const preview = Buffer.from('89504e470d0a1a0a', 'hex');
+    clipboardMock.readBuffer.mockImplementation((format) => {
+      if (['org.webmproject.webp', 'image/webp'].includes(format)) return original;
+      if (['PNG', 'public.png', 'image/png'].includes(format)) return preview;
+      return Buffer.alloc(0);
+    });
+    const source = readClipboardImageSource(directory);
+    expect(source.fromBitmap).toBe(false);
+    expect(path.extname(source.filePath)).toBe('.webp');
+    const project = await readWorkbenchImage(source.filePath);
+    expect(project.metadata).toMatchObject({
+      prompt_raw: 'paper kite',
+      negative_prompt: 'torn paper',
+      seed: '123',
+    });
+  });
+
   it('prefers an accessible local image file so original metadata can be retained', () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nai-clipboard-'));
     temporaryDirectories.push(directory);
@@ -134,4 +161,20 @@ describe('clipboard image reading', () => {
     clipboardMock.readImage.mockReturnValue({ isEmpty: () => true });
     expect(() => readClipboardImageSource(directory)).toThrow('剪贴板中没有可导入的图片');
   });
+});
+
+it('resolves no historical snapshots for missing or empty directories, and keeps candidates on read failure', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-empty-clipboard-'));
+  temporaryDirectories.push(directory);
+  const read = vi.fn(() => {
+    throw Error('damaged snapshot');
+  });
+  const cleanup = createWorkbenchTemporaryCleanup(directory);
+  expect(cleanup.sync(read)).toEqual([]);
+  expect(createWorkbenchTemporaryCleanup(path.join(directory, 'missing')).sync(read)).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+  const file = path.join(directory, 'candidate.png');
+  fs.writeFileSync(file, 'synthetic');
+  expect(() => cleanup.sync(read)).toThrow();
+  expect(fs.existsSync(file)).toBe(true);
 });

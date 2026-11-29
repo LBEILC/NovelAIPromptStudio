@@ -29,18 +29,18 @@ export function feedbackDiagnostics(version = '—', platform = '') {
 }
 
 const NET = [
-  '生成图片：用你的持久令牌把提示词和参数发给 NovelAI；带 Vibe 的图会带上图里的 Vibe 编码',
-  '图生图、修图和编码 Vibe：放大、增强、局部重绘、扩图、导演工具和图生图会把要处理的那张图发给 NovelAI，编码新的 Vibe 会发参考图；只发这一张，不发别的图',
-  '查询余额：打开软件、每次生成结束和点“刷新”时，向 NovelAI 查询 Anlas 余额和用量',
-  '用中转站时：上面两项改发到你填的中转站地址，用中转站的 Key；中转站能看到提示词、参数、参考图和生成的图。查询余额改成读取它有哪些模型',
-  '检查和下载更新：访问 GitHub；更新源选了 Mirror酱 时访问 mirrorchyan.com，带上你填的 CDK。自动检查可以在上面关掉；更新说明里带图片时，会从图片所在的网站加载',
-  '翻译与分类：内置词典里没有的 Tag，会把 Tag 的名字发给 Danbooru，查它属于哪一类；配置了 AI 服务时，还没有译文的 Tag 会再发给你配置的服务',
-  '起名：把这张图的提示词发给你配置的 AI 服务',
-  '段落的“翻译成中文”“根据中文改写英文”：把这一段文字发给你配置的 AI 服务',
-  '整理提示词：把这一版的提示词发给你配置的 AI 服务',
-  '用 ChatGPT 账号时：上面发给 AI 服务的内容发给 OpenAI（api.openai.com），算在你登录的账号的套餐里；登录在浏览器里完成，经过 auth.openai.com。打开“用 Codex 的方式登录”后改发到 Codex 用的地址（chatgpt.com），并向它查询剩余额度',
-  '读取模型列表、测试连接：只和你配置的 AI 服务通信，不带你的提示词',
-  '报告问题、提出建议：在浏览器里打开 GitHub，不自动附带任何数据',
+  '生成图片：使用你的持久令牌将提示词和参数发送给 NovelAI；含 Vibe 的图片会附带其中的 Vibe 编码',
+  '图生图、修图和编码 Vibe：放大、增强、局部重绘、扩图、导演工具和图生图会将待处理的图片发送给 NovelAI，编码新的 Vibe 时发送参考图；仅发送这一张，不发送其他图片',
+  '查询余额：启动本软件、每次生成结束和点击「刷新」时，向 NovelAI 查询 Anlas 余额和用量',
+  '使用中转站时：以上两项改为发送到你填写的中转站地址，并使用中转站 Key；中转站可以看到提示词、参数、参考图和生成的图片。查询余额改为读取中转站的模型列表',
+  '检查和下载更新：访问 GitHub；更新源为 Mirror酱 时访问 mirrorchyan.com，并附带你填写的 CDK。可在上方关闭自动检查；更新说明中的图片从其所在网站加载',
+  '翻译与分类：内置词典中没有的 Tag，会将 Tag 名称发送给 Danbooru 查询分类；配置 AI 服务后，暂无译文的 Tag 会再发送给你配置的服务',
+  '起名：将该图片的提示词发送给你配置的 AI 服务',
+  '段落的「翻译成中文」「根据中文改写英文」：将该段文字发送给你配置的 AI 服务',
+  '整理提示词：将当前版本的提示词发送给你配置的 AI 服务',
+  '使用 ChatGPT 账号时：以上发送给 AI 服务的内容改为发送给 OpenAI（api.openai.com），计入你所登录账号的套餐；登录在浏览器中完成，经过 auth.openai.com。打开「用 Codex 的方式登录」后改为发送到 Codex 使用的地址（chatgpt.com），并向其查询剩余额度',
+  '读取模型列表、测试连接：仅与你配置的 AI 服务通信，不附带提示词',
+  '报告问题、提出建议：在浏览器中打开 GitHub，不自动附带任何数据',
 ];
 const LICENSES = [
   ['MiSans VF 4.003', misansLicense],
@@ -118,7 +118,7 @@ function UpdateSourceRows({ u }: { u: ReturnType<typeof useUpdates> }) {
   const status = editing ? (
     '离开输入框后保存并验证'
   ) : !saved.cdk ? (
-    '没填 CDK 时从 GitHub 下载更新。一个 CDK 在所有接入 Mirror酱 的软件里通用'
+    '未填写 CDK 时从 GitHub 下载更新。CDK 在所有接入 Mirror酱 的软件中通用'
   ) : checking ? (
     '正在验证 CDK…'
   ) : problem ? (
@@ -130,9 +130,9 @@ function UpdateSourceRows({ u }: { u: ReturnType<typeof useUpdates> }) {
     </span>
   ) : st?.mirrorFallback ? (
     code === 8001 ? (
-      'Mirror酱 暂时没有这个平台的更新，这次改用 GitHub 检查'
+      'Mirror酱 暂无此平台的更新，本次改用 GitHub 检查'
     ) : (
-      'Mirror酱 暂时连不上，这次改用 GitHub 检查'
+      '暂时无法连接 Mirror酱，本次改用 GitHub 检查'
     )
   ) : st?.cdkExpiresAt ? (
     <>
@@ -145,7 +145,7 @@ function UpdateSourceRows({ u }: { u: ReturnType<typeof useUpdates> }) {
     <>
       <Row
         title="更新源"
-        help={mirror ? '从 Mirror酱 检查和下载，国内下载更快，需要 CDK' : '从 GitHub 检查和下载'}
+        help={mirror ? '从 Mirror酱 检查和下载，国内下载更快，须填写 CDK' : '从 GitHub 检查和下载'}
       >
         <Seg
           label="更新源"
@@ -237,9 +237,9 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
   const downloadHint =
     mirror && st?.canDownloadUpdate && st.downloadSource !== 'mirrorchyan' && !cdkProblem
       ? !u.source?.cdk
-        ? '这次从 GitHub 下载。填写 Mirror酱 CDK 后可以从 Mirror酱 下载'
+        ? '本次从 GitHub 下载。填写 Mirror酱 CDK 后可从 Mirror酱 下载'
         : st.mirrorFallback
-          ? '这次从 GitHub 下载'
+          ? '本次从 GitHub 下载'
           : ''
       : '';
   // 自动更新先报出新版本号，结构化的更新说明要再去 GitHub 读一次；这期间手里还是上一次的说明。
@@ -267,13 +267,13 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
           </b>
           <small>
             {st.phase === 'downloaded'
-              ? '重启后安装，工作台中的标签页和草稿会保留'
+              ? '重启后安装，工作台中的标签页和草稿将保留'
               : st.phase === 'downloading'
                 ? `正在下载 · ${p}%`
                 : st.phase === 'error' && st.error && !cdkProblem
                   ? `下载失败：${st.error}`
                   : manual
-                    ? 'macOS 上需要到下载页手动安装（安装包没有签名）'
+                    ? 'macOS 须前往下载页手动安装（安装包未签名）'
                     : fresh
                       ? releaseCounts(fresh)
                       : waited
@@ -337,9 +337,9 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
             </Suspense>
           ) : (
             <p className="help rn-miss">
-              没有读到 {st.latestVersion} 的更新说明。
+              未能读取 {st.latestVersion} 的更新说明
               <button className="btn quiet sm" onClick={() => open(st.releaseUrl)}>
-                在浏览器里看
+                在浏览器中查看
               </button>
             </p>
           )}
@@ -358,7 +358,7 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
           <span className="mono selectable about-ver">版本 {st?.currentVersion || '—'}</span>
         </div>
       </div>
-      <div className="help">非官方工具，与 NovelAI 没有隶属关系。</div>
+      <div className="help">非官方工具，与 NovelAI 无隶属关系</div>
       <h2>更新</h2>
       <Row title="自动检查更新" help="启动后检查一次，不会自动安装">
         <Switch label="自动检查更新" on={u.autoCheck} onChange={(v) => void u.changeAutoCheck(v)} />
@@ -379,22 +379,22 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
         help={[
           <>
             当前版本 <span className="mono selectable">{st?.currentVersion || '—'}</span> ·{' '}
-            {failed ? `${cdkProblem ? 'Mirror酱 CDK 有问题' : u.error || st?.error} · ` : ''}
+            {failed ? `${cdkProblem ? 'Mirror酱 CDK 无效' : u.error || st?.error} · ` : ''}
             上次检查：
             {lastUpdateCheckLabel(st?.checkedAt)}
           </>,
           found && st?.phase === 'available' && downloadHint,
-          st && !st.packaged && '开发模式只检查官方稳定版本，不会下载或安装更新。',
+          st && !st.packaged && '开发模式仅检查官方稳定版本，不会下载或安装更新',
           st?.packaged &&
             manual &&
-            '当前 macOS 版本未签名，无法在应用内直接安装更新。发现新版本后，请从官方 Release 下载对应安装包并手动替换应用。',
+            '当前 macOS 版本未签名，无法在应用内直接安装更新。发现新版本后，请从官方 Release 下载对应安装包并手动替换应用',
         ]}
       >
         {/* 发现新版本以后也能再检查：期间又发了更新的版本，要能换成最新的（用户 10-29）；只有正在下载时不行 */}
         <button
           className={`btn sm ${checking ? 'loading' : ''}`}
           disabled={checking || downloading || !st}
-          data-tip={downloading ? '下载完成后再检查' : undefined}
+          data-tip={downloading ? '请等待下载完成后再检查' : undefined}
           onClick={() => void u.check()}
         >
           {checking && <Icon name="loader-4-line" />}
@@ -411,17 +411,17 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
       )}
       <h2>数据与隐私</h2>
       <Row
-        title="图片和图片库的数据只存在这台电脑上"
-        help="位置见“图片库”那一页。软件不会上传图片"
+        title="图片和图片库数据仅保存在本机"
+        help="保存位置见「图片库」页面。本软件不会上传图片"
       />
-      <Row title="这些时候会联网，只在修图、图生图和编码 Vibe 时发送用到的那张图" help={NET} />
+      <Row title="以下情况会联网，仅在修图、图生图和编码 Vibe 时发送所用的图片" help={NET} />
       <Row
-        title="命令行工具只在这台电脑上和软件通信"
-        help="不开网络端口；Agent 能做什么见“Agent”那一页"
+        title="命令行工具仅在本机与本软件通信"
+        help="不开放网络端口；Agent 的权限见「Agent」页面"
       />
       <Row
-        title="API Key、ChatGPT 登录信息、NovelAI 持久令牌和 Mirror酱 CDK 加密后保存在这台电脑上"
-        help="用系统自带的加密能力加密，软件不保存明文；需要时可以在设置里复制，Agent 不能复制；诊断信息、报告问题和备份都不会带上它们"
+        title="API Key、ChatGPT 登录信息、NovelAI 持久令牌和 Mirror酱 CDK 加密保存在本机"
+        help="使用系统自带的加密功能，本软件不保存明文；需要时可在设置中复制，Agent 无法复制；诊断信息、问题报告和备份均不包含这些信息"
       />
       <h2>字体与开源组件</h2>
       <Row
@@ -442,7 +442,7 @@ export function About({ onInstallUpdate }: { onInstallUpdate: () => Promise<unkn
         <p>
           界面字体 MiSans VF（版本
           4.003），版权归北京小米移动软件有限公司所有，按其许可协议随本软件原样分发。段落字体
-          Newsreader 与等宽字体 IBM Plex Mono 按 SIL Open Font License 1.1 分发。
+          Newsreader 与等宽字体 IBM Plex Mono 按 SIL Open Font License 1.1 分发
         </p>
         <div className="lic-list scroll">
           {LICENSES.map(([name, text]) => (

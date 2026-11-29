@@ -210,7 +210,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
   await click('还原', 'document.querySelector(".menu:not(.leaving)")');
   await check(
     '还原确认逐字说明删除修改和重新获取译文',
-    `(()=>{const dialog=document.querySelector('[role=dialog]:not(.leaving *)');return dialog.querySelector('h3').textContent==='还原“acceptance 004”？' && JSON.stringify([...dialog.querySelectorAll('p')].map(p=>p.textContent))===${JSON.stringify(JSON.stringify(['将删除修改过的译文和分类。此 Tag再次出现时会重新查询内置词典；内置词典中没有的，需要再次“翻译并分类”才会有译文。']))}})()`,
+    `(()=>{const dialog=document.querySelector('[role=dialog]:not(.leaving *)');return dialog.querySelector('h3').textContent==='还原「acceptance 004」？' && JSON.stringify([...dialog.querySelectorAll('p')].map(p=>p.textContent))===${JSON.stringify(JSON.stringify(['将删除修改过的译文和分类。此 Tag再次出现时将重新查询内置词典；内置词典中没有的，须再次「翻译并分类」才会有译文']))}})()`,
     undefined,
     'once',
   );
@@ -348,7 +348,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
     await click('用 AI 重新翻译');
     await check(
       '重译前确认包含服务地址和覆盖说明',
-      `document.querySelector('[role=dialog]:not(.leaving *) h3')?.textContent==='用 AI 重新翻译 55 项？' && document.querySelector('[role=dialog]:not(.leaving *)').textContent.includes('改过的也会被替换')`,
+      `document.querySelector('[role=dialog]:not(.leaving *) h3')?.textContent==='用 AI 重新翻译 55 项？' && document.querySelector('[role=dialog]:not(.leaving *)').textContent.includes('修改过的译文也会被替换')`,
     );
     await h.screenshot('dictionary-retranslate-confirm');
     await click('取消', 'document.querySelector("[role=dialog]:not(.leaving *)")');
@@ -401,7 +401,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
     await click('删除', 'document.querySelector(".menu:not(.leaving)")');
     await check(
       '单条删除确认使用定稿标题、正文与按钮',
-      `(()=>{const dialog=document.querySelector('[role=dialog]:not(.leaving *)');return dialog.querySelector('h3').textContent==='删除“dictionary fixture 000”？' && JSON.stringify([...dialog.querySelectorAll('p')].map(p=>p.textContent))===${JSON.stringify(JSON.stringify(['软件不保存译文的历史记录。此 Tag再次出现时会重新查询内置词典；内置词典中没有的，需要再次“翻译并分类”才会有译文。']))} && [...dialog.querySelectorAll('.acts button')].map(b=>b.textContent).join('|')==='取消|删除'})()`,
+      `(()=>{const dialog=document.querySelector('[role=dialog]:not(.leaving *)');return dialog.querySelector('h3').textContent==='删除「dictionary fixture 000」？' && JSON.stringify([...dialog.querySelectorAll('p')].map(p=>p.textContent))===${JSON.stringify(JSON.stringify(['本软件不保存译文的历史记录。此 Tag再次出现时将重新查询内置词典；内置词典中没有的，须再次「翻译并分类」才会有译文']))} && [...dialog.querySelectorAll('.acts button')].map(b=>b.textContent).join('|')==='取消|删除'})()`,
       undefined,
       'once',
     );
@@ -431,7 +431,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
     await h.screenshot('dictionary-retranslate-progress');
     await fetch(mode.baseUrl.replace('/v1', '/control/dictionary-continue'));
     await wait(
-      'document.querySelector(".toast:not(.leaving)")?.textContent.includes("已翻译 5 项，其余没有改动")',
+      'document.querySelector(".toast:not(.leaving)")?.textContent.includes("已翻译 5 项，其余未改动")',
     );
     await check(
       'AI 部分失败保留前 50 条并提交最后 5 条',
@@ -478,7 +478,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
     await wait('document.querySelector(".toast:not(.leaving)")?.textContent.includes("已停止")');
     await check(
       '取消结果使用定稿并保留未完成条目',
-      'document.querySelector(".toast:not(.leaving)").textContent.includes("已停止：翻译了 0 项，其余没有改动")',
+      'document.querySelector(".toast:not(.leaving)").textContent.includes("已停止：已翻译 0 项，其余未改动")',
       undefined,
       'once',
     );

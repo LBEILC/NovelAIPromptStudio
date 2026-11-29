@@ -72,7 +72,7 @@ export function OnboardArt({ id }: { id: ArtId }) {
             </div>
             <span className="oba-note">
               <Kbd keys="Mod" />
-              <Kbd keys="E" /> 换成文本方式
+              <Kbd keys="E" /> 切换为文本方式
             </span>
           </div>
         </Frame>
@@ -160,7 +160,7 @@ export function OnboardArt({ id }: { id: ArtId }) {
               <b>$</b> nai-studio generate.start --json '{`{"tabId":"…","count":2}`}'
             </span>
             <span className="muted" style={{ '--i': 3 } as CSSProperties}>
-              → 待确认，等你在软件里点"生成"
+              → 待确认，在本软件中点击「生成」后发送
             </span>
           </div>
         </Frame>

@@ -119,3 +119,30 @@ it('does not mark or modify migration data if backup fails', () =>
     ).toBeUndefined();
     expect(db.versions.work('missing').origin.id).toBe('missing');
   }));
+
+it('iterates only scalar paths and keeps all candidates when a later snapshot is malformed', () =>
+  fixture(({ directory, db, raw }) => {
+    const p = project(directory, 'source');
+    db.versions.ensure('work', p);
+    const candidate = path.join(directory, 'candidate');
+    fs.mkdirSync(candidate);
+    const file = path.join(candidate, 'unresolved.png');
+    fs.writeFileSync(file, 'synthetic');
+    const snapshots = db.versions.referencedPaths();
+    expect(snapshots.next().value).toBe(p.image_path);
+    snapshots.return();
+    const wide = JSON.stringify({ ...p, padding: 'synthetic'.repeat(24000) });
+    raw.prepare('UPDATE work_versions SET snapshot_json=?').run(wide);
+    const parse = vi.spyOn(JSON, 'parse');
+    try {
+      expect([...db.versions.referencedPaths()]).toContain(p.image_path);
+      expect(parse).not.toHaveBeenCalledWith(wide);
+    } finally {
+      parse.mockRestore();
+    }
+    raw.exec("UPDATE work_versions SET snapshot_json='{'");
+    expect(() =>
+      cleanupWorkbenchTemporaryImages(candidate, () => db.versions.referencedPaths()),
+    ).toThrow();
+    expect(fs.readFileSync(file, 'utf8')).toBe('synthetic');
+  }));

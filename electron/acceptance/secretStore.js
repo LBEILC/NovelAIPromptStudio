@@ -23,22 +23,22 @@ export async function secretStoreChecks({ h, preferences, generationService }) {
     await h.section('NovelAI 账号');
     await h.checkSoon(
       '持久令牌显示无法读取和更换提示',
-      `document.body.innerText.includes('已保存的持久令牌无法读取，请点"更换"重新填写。')`,
+      `document.body.innerText.includes('无法读取已保存的持久令牌，请点击「更换」重新填写')`,
     );
     await h.click('中转站');
     await h.checkSoon(
       '中转站显示无法读取和更换提示',
-      `document.body.innerText.includes('已保存的中转站 Key 无法读取，请点"更换"重新填写。')`,
+      `document.body.innerText.includes('无法读取已保存的中转站 Key，请点击「更换」重新填写')`,
     );
     await h.section('AI 服务');
     await h.checkSoon(
       'API Key 显示无法读取和更换提示',
-      `document.body.innerText.includes('已保存的 API Key 无法读取，请点"更换"重新填写。')`,
+      `document.body.innerText.includes('无法读取已保存的 API Key，请点击「更换」重新填写')`,
     );
     await h.click('ChatGPT 账号');
     await h.checkSoon(
       'ChatGPT 显示登录信息无法读取',
-      `document.body.innerText.includes('登录信息无法读取')`,
+      `document.body.innerText.includes('无法读取已保存的 ChatGPT 登录信息，请重新登录')`,
     );
     await h.screenshot('secret-unreadable-settings');
     await h.click('工作台');
@@ -64,7 +64,7 @@ export async function secretStoreChecks({ h, preferences, generationService }) {
     await h.click('打开 NovelAI 账号设置');
     await h.checkSoon(
       '失败队列可跳到 NovelAI 账号设置',
-      `document.body.innerText.includes('已保存的持久令牌无法读取，请点"更换"重新填写。')`,
+      `document.body.innerText.includes('无法读取已保存的持久令牌，请点击「更换」重新填写')`,
     );
     await h.screenshot('secret-unreadable-generation');
     await h.click('工作台');

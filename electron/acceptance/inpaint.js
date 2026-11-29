@@ -1,5 +1,6 @@
 import { inpaintSyncChecks } from './agentImages.js';
 import sharp from 'sharp';
+import fs from 'node:fs/promises';
 import { contextMenu, menuRoot, toastRoot } from './release186.js';
 import { isDeepStrictEqual } from 'node:util';
 import { RELAY_PRESETS } from '../../src/shared/relayPresets.ts';
@@ -29,7 +30,7 @@ export async function inpaintChecks({ h, database, preferences }) {
     database.versions.forImage(source.id, opened.tab.workId) ||
     versionsBefore.find((v) => !v.parentId && v.project.id === source.id);
   const rect = { x: 0, y: 0, width: 512, height: 512 };
-  const saved = preferences.generationSettings();
+  const saved = await fs.readFile(preferences.filePath);
   try {
     preferences.saveRelay({ baseUrl: RELAY_PRESETS[0].address, models: ['nai-diffusion-5-full'] });
     preferences.saveConnection('relay');
@@ -54,8 +55,8 @@ export async function inpaintChecks({ h, database, preferences }) {
       () => missing.unavailable === '中转站没有局部重绘用的模型',
     );
   } finally {
-    preferences.saveRelay(saved.relay);
-    preferences.saveConnection(saved.connection);
+    await fs.writeFile(preferences.filePath, saved);
+    preferences.refreshSecretStore();
   }
   const mask = (
     await sharp(

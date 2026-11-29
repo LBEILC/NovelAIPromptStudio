@@ -18,17 +18,22 @@ async function limited(operation) {
   }
 }
 
+export function blurredFileName(resolved, stat) {
+  return (
+    crypto
+      .createHash('sha256')
+      .update(`blur-v2:${resolved}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`)
+      .digest('hex') + '.webp'
+  );
+}
+
 /** Callers retain their existing media path authorization before entering this helper. */
 export async function blurredMedia(filePath, cacheDirectory) {
   const resolved = path.resolve(filePath);
   // Check the source even on a cache hit: removed originals must not remain readable.
   const stat = await fs.stat(resolved, { bigint: true });
   if (!stat.isFile()) throw Object.assign(Error('Media is not a file'), { code: 'ENOENT' });
-  const key = crypto
-    .createHash('sha256')
-    .update(`blur-v2:${resolved}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`)
-    .digest('hex');
-  const target = path.join(cacheDirectory, `${key}.webp`);
+  const target = path.join(cacheDirectory, blurredFileName(resolved, stat));
   try {
     await fs.access(target);
     return target;

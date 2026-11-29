@@ -14,18 +14,18 @@ export function trashNotice(
   const origin = !originsOf.length
     ? ''
     : originsOf.length > 1
-      ? `，其中有 ${originsOf.length} 个作品的原图，这些作品从起点继续`
-      : `，其中有${workLabel(originsOf[0], '一个作品')}的原图，这个作品从起点继续`;
+      ? `，其中包含 ${originsOf.length} 个作品的原图，这些作品将从起点继续`
+      : `，其中包含${workLabel(originsOf[0], '一个作品')}的原图，该作品将从起点继续`;
   return moved(base, versions, withWork) + origin;
 }
 function moved(base: string, versions: Moved[], withWork: boolean) {
   if (!versions.length) return base;
-  if (versions.length > 1) return `${base}，${versions.length} 个没有图的版本一起移走`;
+  if (versions.length > 1) return `${base}，${versions.length} 个没有图片的版本一并移除`;
   const [v] = versions;
   const where = withWork && namedWork(v.workName) ? `「${v.workName}」` : '';
   // 名字以数字或英文结尾时和后面的汉字隔一个空格
   const sp = /[!-~]$/.test(v.branchName) ? ' ' : '';
   return v.lastOfBranch
-    ? `${base}，${where}${v.branchName}${sp}只剩这一版，一起移走`
-    : `${base}，${where}第 ${v.number} 版没有图了，一起移走`;
+    ? `${base}，${where}${v.branchName}${sp}仅剩这一版，一并移除`
+    : `${base}，${where}第 ${v.number} 版已没有图片，一并移除`;
 }

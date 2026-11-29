@@ -4,15 +4,19 @@ import { useAsk } from '../kit/dialog';
 import { invokeUI } from '../lib/commands';
 import { useStorage } from '../state/storage';
 import { Col, Expand, Row, SetPage, Swap, bytes, errorText } from './parts';
+import { LibraryCheck } from './libraryCheck';
 import { Fail } from './sectionShared';
 
 // ---------- 图片库 ----------
 export function Storage({
   onLibraryChange,
   onEmptyTrash,
+  onRestore,
 }: {
   onLibraryChange: () => Promise<unknown>;
   onEmptyTrash: () => Promise<unknown>;
+  /** 检查出数据库损坏时的「前往备份与恢复」 */
+  onRestore: () => void;
 }) {
   const s = useStorage(onLibraryChange);
   const [trash, setTrash] = useState(0);
@@ -33,9 +37,9 @@ export function Storage({
     if (
       on &&
       !(await ask({
-        title: '自动清理回收站？',
-        body: '打开后，移入回收站超过 30 天的图会自动永久删除，删除后无法恢复。现在就会检查一次，之后每天检查一次。',
-        tail: '只删不再被别处用到的文件；还在作品或收藏集里用到的不删。',
+        title: '打开自动清理回收站',
+        body: '打开后，移入回收站超过 30 天的图片将自动永久删除，删除后无法恢复。打开时立即检查一次，之后每天检查一次',
+        tail: '仅删除不再被其他位置使用的文件；仍被作品或收藏集使用的不会删除',
         ok: '打开',
       }))
     )
@@ -74,7 +78,7 @@ export function Storage({
   const sep = s.database?.directory.includes('\\') ? '\\' : '/';
   const progress = s.progress;
   return (
-    <SetPage title="图片库" desc="导入的图片、缩略图和生成的图片都保存在这里。">
+    <SetPage title="图片库" desc="导入的图片、缩略图和生成的图片均保存在此处">
       <div className="setcol" data-feature="storage">
         <div>图片存放位置</div>
         <Swap k={s.details?.assetsDirectory || ''} className="path">
@@ -97,7 +101,7 @@ export function Storage({
             更改位置
           </button>
         </div>
-        <small>更改位置时会把现有文件移到新位置，复制完成前不会删除原文件。</small>
+        <small>更改位置时会将现有文件移动到新位置，复制完成前不会删除原文件</small>
       </div>
       <Expand open={s.busy || s.moved}>
         <Swap k={s.busy ? 'run' : s.moved ? 'done' : 'none'}>
@@ -113,7 +117,7 @@ export function Storage({
               </div>
               <small>
                 已复制 {progress?.completed || 0} / {progress?.total || 0} 个文件 ·
-                移动期间可以继续使用，完成前请勿关闭软件
+                移动期间可继续使用，完成前请勿关闭软件
               </small>
             </div>
           ) : s.moved ? (
@@ -129,7 +133,7 @@ export function Storage({
       <Fail>{s.error}</Fail>
       <Col
         title="数据库"
-        help="收藏集、名称、版本记录、翻译词典和设置都在这里"
+        help="收藏集、名称、版本记录、翻译词典和设置均保存在此处"
         after={
           <div className="row">
             <button
@@ -151,14 +155,14 @@ export function Storage({
       {s.backups?.length === 0 && (
         <Row
           title="升级前的备份"
-          help="还没有升级前的备份。软件在升级数据格式之前会自动留一份，升级出问题时可以用它恢复。"
+          help="尚无升级前的备份。升级数据格式前会自动备份，升级出现问题时可用于恢复"
         />
       )}
       {s.backups?.map((b) => (
         <Row
           key={b.fileName}
           title="升级前的备份"
-          help={`${new Date(b.modifiedAt).toLocaleString()} · ${b.fileName} · ${bytes(b.size)}。升级出问题时可以用它恢复`}
+          help={`${new Date(b.modifiedAt).toLocaleString()} · ${b.fileName} · ${bytes(b.size)}。升级出现问题时可用于恢复`}
         >
           <button className="btn sm" onClick={() => void s.revealDatabase(b.fileName)}>
             打开所在文件夹
@@ -166,6 +170,7 @@ export function Storage({
         </Row>
       ))}
       <Fail>{s.databaseError}</Fail>
+      <LibraryCheck onRestore={onRestore} />
       <Row
         title="回收站"
         help={`${trash} 张图片${trashBytes ? ` · 占用 ${bytes(trashBytes)}` : ''} · 永久删除后无法恢复`}
@@ -182,7 +187,7 @@ export function Storage({
       </Row>
       <Row
         title="自动清理回收站"
-        help="移入回收站超过 30 天的图自动永久删除；只删不再被别处用到的文件"
+        help="移入回收站超过 30 天的图片将自动永久删除；仅删除不再被其他位置使用的文件"
         feature="trash-clean"
       >
         <Switch on={autoClean} onChange={(v) => void setClean(v)} label="自动清理回收站" />

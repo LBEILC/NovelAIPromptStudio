@@ -105,7 +105,7 @@ export function Tools({
           <Icon name="search-line" />
           <input
             ref={searchRef}
-            placeholder="搜索文件名、Tag、译文或段落里的词"
+            placeholder="搜索文件名、Tag、译文或段落中的文字"
             aria-label="搜索图片库"
             value={p.query}
             autoComplete="off"
@@ -137,7 +137,7 @@ export function Tools({
           className={`btn quiet ${filterOpen || n ? 'on' : ''}`}
           data-trigger="lfilter"
           aria-expanded={filterOpen}
-          data-tip={smart ? `编辑"${smart.name}"的规则` : undefined}
+          data-tip={smart ? `编辑「${smart.name}」的规则` : undefined}
           onClick={openFilter}
         >
           <Icon name="filter-3-line" />
@@ -186,9 +186,9 @@ export function Tools({
               <span className="help">
                 {trashInfo?.bytes ? `占用 ${bytes(trashInfo.bytes)}。` : ''}
                 {trashInfo?.auto
-                  ? '超过 30 天的会自动永久删除（设置 · 图片库）。'
+                  ? '超过 30 天的图片将自动永久删除（设置 → 图片库）。'
                   : '回收站中的图片不会自动清理。'}
-                永久删除只删除图片库中的副本，不影响原文件。
+                永久删除仅删除图片库中的副本，不影响原文件
               </span>
               <span className="sp" />
               <button

@@ -13,11 +13,13 @@ export interface UsageBreakdown extends UsageTotals {
 }
 export interface UsageSummary extends UsageBreakdown {
   range: 'today' | 'week' | 'month';
+  invalidRecords?: number;
   from: string;
   to: string;
   connection: 'official' | 'relay' | 'all';
 }
 export interface UsageDaily {
+  invalidRecords?: number;
   days: number;
   connection: 'official' | 'relay' | 'all';
   items: (UsageBreakdown & { date: string })[];

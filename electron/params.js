@@ -126,10 +126,14 @@ export function hydrateParameters(project) {
       project.prompt_structure?.use_coords
     ),
     positions: Object.fromEntries(
-      (project.prompt_structure?.characters || []).map((c, i) => [
-        c.id,
-        gridCell(raw.v4_prompt?.caption?.char_captions?.[i]?.centers?.[0] || c.center),
-      ]),
+      (Array.isArray(project.prompt_structure?.characters)
+        ? project.prompt_structure.characters
+        : []
+      ).flatMap((c, i) =>
+        c && typeof c.id === 'string'
+          ? [[c.id, gridCell(raw.v4_prompt?.caption?.char_captions?.[i]?.centers?.[0] || c.center)]]
+          : [],
+      ),
     ),
   });
   const encodings = Array.isArray(raw.reference_image_multiple) ? raw.reference_image_multiple : [];

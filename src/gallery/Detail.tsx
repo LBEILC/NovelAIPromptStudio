@@ -205,7 +205,7 @@ function One({
           {detail.missing && (
             <span
               className="lmissing pmissing"
-              data-tip="恢复备份时没有在这台电脑上找到这张图的文件，这里显示的是缩略图"
+              data-tip="恢复备份时未在本机找到此图片的文件，当前显示的是缩略图"
             >
               <Icon name="file-damage-line" />
               图片缺失
@@ -296,7 +296,7 @@ function One({
           {gone ? (
             <span className="meta">
               {gone.detachedAt ? `${gone.detachedAt.slice(0, 10)} ` : ''}已从
-              {workLabel(gone.workName, '作品')}里去掉 · {stillIn(gone)}
+              {workLabel(gone.workName, '作品')}中移除 · {stillIn(gone)}
             </span>
           ) : (
             <span className="meta">
@@ -341,7 +341,7 @@ function One({
               {/* 不叫"永久删除"：只丢掉这条记录，图还在别的作品里，什么都不从磁盘删 */}
               <button
                 className="btn quiet sm"
-                data-tip="丢掉这条记录，图片本身不删"
+                data-tip="仅删除此记录，不删除图片"
                 onClick={() => void p.onDiscardDetached?.([gone])}
               >
                 不再恢复
@@ -382,7 +382,7 @@ function One({
                 data-tip={
                   p.aiConfigured
                     ? '根据提示词起名'
-                    : '根据提示词起名：请先在设置的"AI 服务"中完成配置'
+                    : '根据提示词起名：请先在设置的「AI 服务」中完成配置'
                 }
                 onClick={() => p.aiConfigured && a.onNameAI([group])}
               >
@@ -399,7 +399,7 @@ function One({
               {/* 一组时只删正在看的这一张；整组在卡片的右键菜单里 */}
               <button
                 className="btn danger sm icon"
-                aria-label={n > 1 ? '把这一张移入回收站' : '移入回收站'}
+                aria-label={n > 1 ? '将此图片移入回收站' : '移入回收站'}
                 onClick={() => p.onTrash(n > 1 ? [detail.id] : ids, 'detail')}
               >
                 <Icon name="delete-bin-line" />
@@ -409,7 +409,9 @@ function One({
         </div>
         <Prompt
           project={detail}
-          onCopyTag={(t) => void writeClipboardText(t).then(() => notify({ text: `已复制"${t}"` }))}
+          onCopyTag={(t) =>
+            void writeClipboardText(t).then(() => notify({ text: `已复制「${t}」` }))
+          }
         />
       </div>
       <div className="bar">
@@ -644,7 +646,7 @@ function Block({
         })}
         {!all && block.tags.length > 8 && (
           <button className="tag ghost" onClick={() => setAll(true)}>
-            还有 {block.tags.length - 8} 个
+            另有 {block.tags.length - 8} 个
           </button>
         )}
       </div>

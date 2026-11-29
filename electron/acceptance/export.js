@@ -111,7 +111,7 @@ export async function exportChecks({ h, database, mode, doubles, preferences }) 
     await h.wait(`!${menu}`);
   };
   await context(`work:${works[0]}`);
-  await h.check('多图组右键提供导出这一组', `${menu}.textContent.includes('导出这一组')`);
+  await h.check('多图组右键提供导出此组', `${menu}.textContent.includes('导出此组')`);
   await closeMenu();
   const singleGroup = groupGalleryProjects(await database.loadLibraryCards(), {
     promptScope: 'work',

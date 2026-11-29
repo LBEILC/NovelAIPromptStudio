@@ -682,3 +682,26 @@ textarea.para-in { resize: none; overflow: hidden; }
 .set .usage .usage-bars > span.zero { background: var(--divider); }
 .set .usage .usage-bars > span:hover { background: var(--ink); }
 .set .usage > .help { color: var(--text-3); }
+
+/* 检查图片库（2.51，2.0.11）：检查结果一张卡片，三类各一行：左边勾选和说明，右边状态 */
+.lck .lck-card { gap: var(--sp-2); padding: var(--sp-3); margin: var(--sp-2) 0 var(--sp-1); border: var(--bw) solid var(--border); border-radius: var(--r-ctl); }
+.lck .lck-card > .row { display: flex; align-items: center; gap: var(--sp-2); }
+.lck .lck-card > .row .sp { flex: 1 1 auto; }
+.lck .lck-sum { display: flex; align-items: center; gap: var(--sp-1); font-weight: var(--fw-strong); }
+.lck .lck-sum > i { font-size: var(--icon); }
+.lck .lck-sum.ok > i { color: var(--ok); }
+.lck .lck-sum.warn > i { color: var(--warn); }
+.lck .lck-sum .help { margin-left: var(--sp-1); font-weight: normal; }
+.lck .lck-list { display: flex; flex-direction: column; }
+.lck .lck-item { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-1) 0; border-top: var(--bw) solid var(--divider); }
+.lck .lck-item:first-child { border-top: 0; }
+.lck .lck-item .lcheck { height: auto; padding-top: var(--sp-1); padding-bottom: var(--sp-1); align-items: flex-start; font-size: var(--fs-body); white-space: normal; text-align: left; }
+.lck .lck-item .lcheck .check { margin-top: calc((var(--lh-body) - var(--icon-sm)) / 2); flex: 0 0 auto; }
+.lck .lck-item .lcheck > span { display: flex; flex-direction: column; }
+.lck .lck-item .lcheck small { color: var(--text-3); font-size: var(--fs-small); line-height: var(--lh-small); }
+.lck .lck-item.off .lcheck { opacity: var(--dim); pointer-events: none; }
+.lck .lck-state { margin-left: auto; flex: 0 0 auto; color: var(--text-3); font-size: var(--fs-small); }
+.lck .lck-state.warn { color: var(--warn); }
+.lck .lck-note { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1); color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
+.lck .lck-note li { position: relative; padding-left: var(--sp-3); }
+.lck .lck-note li::before { content: ""; position: absolute; left: var(--sp-0); top: calc(var(--lh-small) / 2 - 2px); width: var(--sp-1); height: var(--sp-1); border-radius: 50%; background: var(--text-3); }

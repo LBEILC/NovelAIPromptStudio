@@ -7,7 +7,7 @@ export async function relayChecks({ h, generationService }) {
   await h.click('更换', scope);
   await h.input('[aria-label="中转站 Key"]', 'acceptance-token');
   await h.click('测试连接', scope);
-  const connected = `${scope}?.textContent.includes('连接成功 · 可以用：V5 Full、V4.5 Full')`;
+  const connected = `${scope}?.textContent.includes('连接成功 · 可用模型：V5 Full、V4.5 Full')`;
   await h.wait(connected);
   await h.check('中转站界面测试连接显示服务提供的模型', connected);
   await h.click('保存', scope);
@@ -47,14 +47,14 @@ export async function relayChecks({ h, generationService }) {
     'document.querySelector(".gen-bar")?.textContent.includes("上一张 0.8 额度")',
   );
   await h.section('NovelAI 账号');
-  await h.wait('document.body.innerText.includes("这个 Key 已用")');
+  await h.wait('document.body.innerText.includes("此 Key 已用")');
   await h.check(
     '用量统计使用当前站点额度',
     `window.studio.invoke('usage.summary',{}).then(r=>r.ok&&r.data.quota>=0.8&&r.data.anlas===null) `,
   );
   await h.check(
     '用量页写额度并说明按站点统计',
-    'document.body.innerText.includes("额度") && document.body.innerText.includes("只统计")',
+    'document.body.innerText.includes("额度") && document.body.innerText.includes("仅统计")',
   );
   const call = (name, input = {}) =>
     h.evaluate(

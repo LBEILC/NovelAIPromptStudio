@@ -107,7 +107,7 @@ export const preview = (m: Material) => {
     return m.entries?.length ? (
       <span className="mono">{m.entries.map((e) => e.text).join(' · ')}</span>
     ) : (
-      <span className="muted">还没有条目</span>
+      <span className="muted">暂无条目</span>
     );
   const b = m.blocks[0];
   if (!b) return <span className="muted">没有块</span>;
@@ -440,7 +440,7 @@ export function Row({
                           ))}
                         </div>
                       ) : (
-                        <span className="help">暂无示例图片。</span>
+                        <span className="help">暂无示例图片</span>
                       )}
                     </div>
                     <div className="mat-acts">
@@ -520,7 +520,7 @@ export function VibeRow({
             {open && (
               <>
                 <span className="help">
-                  图片里只保存了 Vibe 的编码，没有参考图本身。下面是用过它的图片。
+                  图片中仅保存了 Vibe 的编码，不含参考图本身。下方是使用过该 Vibe 的图片
                 </span>
                 <div className="mat-ex-list">
                   {v.sources.map((s) => (
@@ -600,8 +600,8 @@ export function EditBox({
         />
       </label>
       <span className="help">
-        修改只影响以后插入的地方，已经用过的提示词和图片不变。
-        {tags ? '' : '保存后译文需要重新生成。'}
+        修改仅影响之后插入的位置，已使用的提示词和图片不变
+        {tags ? '' : '保存后须重新生成译文'}
       </span>
       <div className="mat-acts">
         <span className="help key-hint">

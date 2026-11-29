@@ -364,7 +364,7 @@ export function gallerySelectionMenuItems({
               onClick: () => onCollectionProjectsChange?.(collection.id, projectIds, 'add'),
             })),
             key: 'add-selection-to-collection',
-            label: `把已选 ${groupCount} 组加入收藏集`,
+            label: `将已选 ${groupCount} 组加入收藏集`,
             type: 'submenu',
           },
         ]
@@ -373,7 +373,7 @@ export function gallerySelectionMenuItems({
       ? [
           {
             key: 'remove-selection-from-collection',
-            label: `把已选 ${groupCount} 组移出“${activeCollection.name}”`,
+            label: `将已选 ${groupCount} 组移出「${activeCollection.name}」`,
             onClick: () => onCollectionProjectsChange?.(activeCollection.id, projectIds, 'remove'),
           },
         ]
@@ -383,7 +383,7 @@ export function gallerySelectionMenuItems({
       : []),
     {
       key: 'trash-selection',
-      label: `把已选 ${scopeLabel} 移入回收站`,
+      label: `将已选 ${scopeLabel} 移入回收站`,
       danger: true,
       onClick: () => onTrash?.(),
     },
@@ -393,20 +393,20 @@ export function gallerySelectionMenuItems({
 export function galleryEmptyState(view = 'all', filtered = false) {
   if (filtered) {
     return {
-      description: '尝试其他关键词，或调整筛选条件。',
+      description: '请尝试其他关键词，或调整筛选条件',
       icon: 'search',
       title: '没有匹配的图片',
     };
   }
   if (view === 'trash') {
     return {
-      description: '移入回收站的图片会显示在这里。',
+      description: '移入回收站的图片将显示在此处',
       icon: 'trash',
       title: '回收站为空',
     };
   }
   return {
-    description: '拖入图片，或点击右上角“导入图片”。',
+    description: '拖入图片，或点击右上角的「导入图片」',
     icon: 'image',
     title: '图片库为空',
   };

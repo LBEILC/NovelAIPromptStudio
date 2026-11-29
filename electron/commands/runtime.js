@@ -14,7 +14,7 @@ import {
 } from '../workbench.js';
 import { importLibraryFiles } from '../importer.js';
 /** @typedef {import('../../src/shared/types').ImageProject} Project */
-/** @param {{network?:import('./index.js').Services['network'], fetcher?:typeof fetch, preferences?:ReturnType<import('../preferences.js').openPreferences>, generationBaseUrl?:string, database:Awaited<ReturnType<import('../database.js').openDatabase>>,assetsDirectory:()=>string,busy:()=>boolean,createWindow:()=>Electron.BrowserWindow,testRoot?:string,handlers?:import('./index.js').Services['handlers'],selectSource?:import('./index.js').Services['selectSource'],readyLibrary?:()=>Promise<void>,onEvent?:(event:import('../../src/shared/commands').CommandEvent)=>void,beforeCommand?:import('./index.js').Services['beforeCommand']}} options */
+/** @param {{startupPhase?:(phase:string)=>void,network?:import('./index.js').Services['network'], fetcher?:typeof fetch, preferences?:ReturnType<import('../preferences.js').openPreferences>, generationBaseUrl?:string, database:Awaited<ReturnType<import('../database.js').openDatabase>>,assetsDirectory:()=>string,busy:()=>boolean,createWindow:()=>Electron.BrowserWindow,testRoot?:string,handlers?:import('./index.js').Services['handlers'],selectSource?:import('./index.js').Services['selectSource'],readyLibrary?:()=>Promise<void>,onEvent?:(event:import('../../src/shared/commands').CommandEvent)=>void,beforeCommand?:import('./index.js').Services['beforeCommand']}} options */
 export async function installCommandRuntime(options) {
   const handlers = options.handlers || {};
   /** @type {null | ((name:string,input:any,ms:number)=>void)} */
@@ -55,6 +55,7 @@ export async function installCommandRuntime(options) {
     });
   }
   const commands = await createCommands({
+    startupPhase: options.startupPhase,
     preferences: options.preferences,
     network: options.network,
     fetcher: options.fetcher,
@@ -124,12 +125,17 @@ export async function installCommandRuntime(options) {
     if (error) request.reject(new CommandError('conflict', String(error)));
     else request.resolve();
   });
+  let firstIpc = true;
   ipcMain.handle('studio:command', async (event, name, input) => {
     if (
       !allowsWindowCommand(event.sender, String(name)) ||
       event.senderFrame !== event.sender.mainFrame
     )
       return { ok: false, error: { code: 'forbidden', message: '此窗口不允许调用该命令' } };
+    if (firstIpc) {
+      firstIpc = false;
+      options.startupPhase?.('first-ipc');
+    }
     const started = observer ? performance.now() : 0;
     const result = await commands.dispatch(String(name), input, 'ui', event.sender);
     observer?.(String(name), input, performance.now() - started);

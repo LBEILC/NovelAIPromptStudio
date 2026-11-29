@@ -104,14 +104,14 @@ export function AI() {
   return (
     <SetPage
       title="AI 服务"
-      desc="用来根据提示词起名、补全内置词典没有的 Tag 翻译和分类、翻译段落、整理提示词。不配置也能使用软件的其他功能。"
+      desc="用于根据提示词起名、补全内置词典中没有的 Tag 译文和分类、翻译段落、整理提示词。不配置也可使用本软件的其他功能"
       foot={foot}
     >
       <KeychainBanner store={store} />
       <Row
         feature="ai"
         title="使用方式"
-        help="ChatGPT 账号用你的 Plus 或 Pro 套餐额度；API Key 按用量另外付费"
+        help="ChatGPT 账号使用你的 Plus 或 Pro 套餐额度；API Key 按用量另行付费"
       >
         <Seg
           label="使用方式"
@@ -136,12 +136,12 @@ export function AI() {
               <div className="banner warn set-banner">
                 <Icon name="alert-line" />
                 <span>
-                  这台电脑的系统加密不可用，无法保存 API
-                  Key。软件不会以明文保存密钥；系统加密恢复后再填写。
+                  本机的系统加密不可用，无法保存 API
+                  Key。本软件不会以明文保存密钥，请在系统加密恢复后再填写
                 </span>
               </div>
             )}
-            <Col title="服务地址" help="任何兼容 OpenAI 接口格式的服务">
+            <Col title="服务地址" help="兼容 OpenAI API 格式的任意服务">
               <label className="field mono">
                 <input
                   aria-label="服务地址"
@@ -156,10 +156,10 @@ export function AI() {
               title="API Key"
               help={
                 safe
-                  ? '加密后保存在这台电脑上，软件不保存明文'
+                  ? '加密保存在本机，本软件不保存明文'
                   : denied
-                    ? '钥匙串没有授权，这次存不进新的；重新打开软件并允许后，原来保存的 Key 还在'
-                    : '系统加密不可用，填写后只在这次使用中有效，关闭软件后需要重新填写'
+                    ? '钥匙串未授权，暂时无法保存；重新打开本软件并允许访问后，原先保存的 Key 仍然可用'
+                    : '系统加密不可用，填写后仅本次运行有效，关闭本软件后须重新填写'
               }
             >
               <Swap k={`aikey-${keyEdit}`}>
@@ -215,15 +215,13 @@ export function AI() {
             </Col>
             <Fail>
               {keyBad && store === 'unreadable' && !replacing
-                ? '已保存的 API Key 无法读取，请点"更换"重新填写。'
+                ? '无法读取已保存的 API Key，请点击「更换」重新填写'
                 : ''}
             </Fail>
             <Col
               title="模型"
               help={
-                a.modelsError
-                  ? `读取模型列表失败：${a.modelsError}，可以直接输入模型 ID`
-                  : undefined
+                a.modelsError ? `读取模型列表失败：${a.modelsError}，可直接输入模型 ID` : undefined
               }
             >
               <div className="row">

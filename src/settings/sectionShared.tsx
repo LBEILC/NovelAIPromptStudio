@@ -16,9 +16,9 @@ export const KeychainBanner = ({ store }: { store?: SecretStore }) =>
     <div className="banner warn set-banner kc-banner" data-enter="fade">
       <Icon name="lock-line" />
       <span>
-        钥匙串没有允许本软件读取已保存的密钥。退出并重新打开软件，系统询问时选"始终允许"，已保存的不用重新填写。
+        钥匙串未允许本软件读取已保存的密钥。请退出并重新打开本软件，系统询问时选择「始终允许」，已保存的内容无须重新填写
         <small>
-          软件只用钥匙串里自己的"NovelAI Prompt Studio Safe Storage"一项，不会读取或改动其他密码。
+          本软件仅使用钥匙串中的「NovelAI Prompt Studio Safe Storage」一项，不会读取或修改其他密码
         </small>
       </span>
     </div>
@@ -30,7 +30,7 @@ export function ReplaceButton({ store, onClick }: { store?: SecretStore; onClick
     <button
       className="btn sm is-off"
       aria-disabled
-      data-tip="钥匙串没有授权，这次存不进新的。重新打开软件并允许后再更换"
+      data-tip="钥匙串未授权，暂时无法保存。请重新打开本软件并允许访问后再更换"
       onClick={() => {}}
     >
       更换

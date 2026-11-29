@@ -192,7 +192,7 @@ function Calendar({
               <button
                 key={d}
                 className={`lcal-d ${cls}`}
-                data-tip={n ? `导入了 ${n} 张` : undefined}
+                data-tip={n ? `导入 ${n} 张` : undefined}
                 tabIndex={d === focus ? 0 : -1}
                 onClick={() => pick(d)}
                 onPointerEnter={() => start && setHover(d)}

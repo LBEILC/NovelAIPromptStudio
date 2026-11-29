@@ -72,9 +72,9 @@ export function generationParameters(metadata: {
 
 export function deletionDetail(impact: { open: number; dirty: number }, space: string) {
   return [
-    impact.open ? `${impact.open} 张正在工作台打开，删除后这些标签页会关闭。` : '',
-    impact.dirty ? `其中 ${impact.dirty} 个标签页里有还没保存的改动，会一起丢弃。` : '',
-    space ? `会释放 ${space}。` : '',
+    impact.open ? `${impact.open} 张正在工作台打开，删除后这些标签页将关闭。` : '',
+    impact.dirty ? `其中 ${impact.dirty} 个标签页有未保存的修改，将一并丢弃。` : '',
+    space ? `将释放 ${space}。` : '',
   ]
     .filter(Boolean)
     .join('');

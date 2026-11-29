@@ -6,6 +6,7 @@ import path from 'node:path';
 import { hash } from 'node:crypto';
 import { clipboard, nativeImage } from 'electron';
 import { describeAssetDirectory } from '../libraryStorage.js';
+import { libraryCheckFlow } from './libraryCheck.js';
 import { dictionaryChecks } from './dictionary.js';
 import { createTrashDraft } from './shortcuts.js';
 import { appearanceLayerChecks } from './appearanceLayers.js';
@@ -21,7 +22,10 @@ export async function settingsChecks(context, restart) {
     ];
   const savedFile = path.join(mode.root, 'settings-expected.json');
   if (!restart) {
-    if (['设置', '全部'].includes(mode.category)) await settings186Checks(context);
+    if (['设置', '全部'].includes(mode.category)) {
+      await libraryCheckFlow(context);
+      await settings186Checks(context);
+    }
     await appearanceLayerChecks(context);
     if (mode.category === '设置·通用') return;
     if (['设置', '全部'].includes(mode.category)) await settingsGenerationChecks(context);
@@ -261,7 +265,7 @@ export async function settingsChecks(context, restart) {
     await wait('!!document.querySelector("[role=dialog]:not(.leaving *)")');
     await check(
       '清空草稿图片时确认框说明工作区草稿影响',
-      'document.querySelector("[role=dialog]:not(.leaving *)").textContent.includes("还没保存的改动，会一起丢弃")',
+      'document.querySelector("[role=dialog]:not(.leaving *)").textContent.includes("未保存的修改，将一并丢弃")',
       undefined,
       'once',
     );
@@ -430,7 +434,7 @@ export async function settingsChecks(context, restart) {
   );
   await check(
     '实际版本与非官方说明',
-    `document.body.innerText.includes(${JSON.stringify(`版本 ${app.getVersion()}`)}) && document.body.innerText.includes('非官方工具，与 NovelAI 没有隶属关系。')`,
+    `document.body.innerText.includes(${JSON.stringify(`版本 ${app.getVersion()}`)}) && document.body.innerText.includes('非官方工具，与 NovelAI 无隶属关系')`,
     undefined,
     'once',
   );

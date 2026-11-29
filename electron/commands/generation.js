@@ -87,11 +87,14 @@ export function generationCommands({
     });
   const settings = () => {
     const s = preferences.generationSettings();
+    const official = usage.summary('today', 'official');
+    const relay = usage.summary('today', 'relay');
     return {
       ...s,
+      invalidUsageRecords: official.invalidRecords,
       spentDate: localDay(),
-      spentImagesToday: usage.summary('today', 'relay').images,
-      spentToday: usage.summary('today', 'official').anlas,
+      spentImagesToday: relay.images,
+      spentToday: official.anlas,
     };
   };
   const status = (id, limit = 20) => ({
@@ -224,6 +227,8 @@ export function generationCommands({
     execute: (job, request, generate, onProgress, publishQueue) => {
       const tracked = (request, progress) => {
         const s = settings();
+        if (s.limitEnabled && s.invalidUsageRecords)
+          throw Error('用量记录不完整，无法确认每日额度');
         const record =
           s.connection === 'relay'
             ? { ...s.relay, key: preferences.relayKey(), requestId: null }
@@ -280,6 +285,8 @@ export function generationCommands({
       });
     },
     prepare: async (job) => {
+      if (settings().limitEnabled && settings().invalidUsageRecords)
+        throw Error('用量记录不完整，无法确认每日额度');
       // Fail before reference encoding or usage tracking, preserving the typed
       // secret error in the queue even when the balance could not be fetched.
       if (settings().connection === 'relay') preferences.relayKey();
@@ -1219,11 +1226,19 @@ export function generationCommands({
     'generate.upscale': (input, caller) => startOperation(input, 'upscale', caller),
     'generate.enhance': (input, caller) => startOperation(input, 'enhance', caller),
     'trash.detached': async () => {
+      const detached = versions.detachedImages();
+      if (!detached.length) return { items: [] };
       const cards = new Map(
-        (await services.database.loadLibraryCards()).map((card) => [card.id, card]),
+        (
+          await services.database.loadLibraryCards(
+            'all',
+            undefined,
+            detached.map((row) => row.imageId),
+          )
+        ).map((card) => [card.id, card]),
       );
       return {
-        items: versions.detachedImages().flatMap(({ imageId, ...record }) => {
+        items: detached.flatMap(({ imageId, ...record }) => {
           const image = cards.get(imageId);
           return image ? [{ ...record, image }] : [];
         }),
@@ -1681,7 +1696,7 @@ export function generationCommands({
     },
   };
   handlers['generate.queue'] = handlers['generate.start'];
-  if (settings().hasToken) void refresh().catch(() => {});
+  if (preferences.generationSettings().hasToken) void refresh().catch(() => {});
   return {
     handlers,
     initialize: ensure,

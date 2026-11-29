@@ -345,6 +345,17 @@ group('生成', [
   ['扩图第 2 块失败', act('outpaint-failure', true)],
   ['恢复扩图', act('outpaint-failure', false)],
 ]);
+group('图片库检查', [
+  ['真实（演示数据）', act('library-health', 'real')],
+  ['有问题', act('library-health', 'problems')],
+  ['部分跳过', act('library-health', 'partial')],
+  ['整理失败', act('library-health', 'fail')],
+  ['数据库损坏', act('library-health', 'corrupt')],
+  ['检查后有改动', act('library-health', 'stale')],
+  ['启动跳过记录', act('library-notice', { skippedRecords: 3 })],
+  ['工作台只读', act('library-notice', { readOnlyTabs: 2 })],
+  ['用量无法确认', act('library-notice', { usageUnknown: true })],
+]);
 group('AI 服务', [
   ['ChatGPT 未登录', act('chatgpt', 'signed-out')],
   ['ChatGPT Plus', act('chatgpt', 'plus')],

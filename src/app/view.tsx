@@ -476,7 +476,7 @@ export function renderApp({
                           tabId: activeTab.id,
                           imageId: project.id,
                         })
-                          .then(() => showToast('已放进当前标签页的底图，生成时按它出图'))
+                          .then(() => showToast('已设为当前标签页的底图，生成时以此为基础'))
                           .catch((error) => showToast(error.message, 'error'))
                     : undefined
                 }

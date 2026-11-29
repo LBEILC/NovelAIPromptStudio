@@ -79,7 +79,7 @@ export function Agent() {
       if (!r.ok) throw Error(r.error);
       setSetup((cur) => (cur ? { ...cur, skills: r.skills } : cur));
       notify({
-        text: remove ? `已从 ${name} 里卸载技能` : `已把技能装进 ${name}`,
+        text: remove ? `已从 ${name} 中卸载技能` : `已将技能安装到 ${name}`,
         tone: 'success',
       });
     } catch (e) {
@@ -104,23 +104,23 @@ export function Agent() {
     : !setup.installed
       ? ['未安装']
       : [
-          `已安装 · nai-studio${version ? ` ${version}` : ''} · 软件更新后自动跟着更新`,
+          `已安装 · nai-studio${version ? ` ${version}` : ''} · 随本软件自动更新`,
           !setup.onPath && (
             <span className="warn-t">
-              命令所在的文件夹不在 PATH 里，终端里找不到 nai-studio。把下面的文件夹加进
-              PATH，再重新打开终端。
+              命令所在的文件夹不在 PATH 中，终端无法找到 nai-studio。请将下方文件夹加入
+              PATH，然后重新打开终端
             </span>
           ),
           <span className="path selectable">{dir}</span>,
           setup.platform === 'win32'
             ? setup.pathFailed
-              ? '加入 PATH 失败。可以在系统的“编辑账户的环境变量”里把上面的文件夹加进 Path，然后重新打开终端。'
+              ? '加入 PATH 失败。请在系统的「编辑账户的环境变量」中将上方文件夹加入 Path，然后重新打开终端'
               : installedNow && setup.onPath
-                ? '已加入 PATH，已经打开的终端要重新打开才能用。'
+                ? '已加入 PATH，已打开的终端须重新打开后生效'
                 : null
             : !setup.onPath && (
                 <>
-                  这个位置不在 PATH 里。把下面这行加到 ~/.zshrc（用 bash 的加到
+                  此位置不在 PATH 中。请将下面这行加入 ~/.zshrc（使用 bash 时加入
                   ~/.bashrc），然后重新打开终端：
                   <span className="path selectable">{'export PATH="$HOME/.local/bin:$PATH"'}</span>
                 </>
@@ -129,7 +129,7 @@ export function Agent() {
   return (
     <SetPage
       title="Agent"
-      desc="让你的 Agent（如 Claude Code、Codex、DSH）通过命令行使用本软件：读取提示词、修改工作台、搜索图片库、添加生成任务。"
+      desc="让你的 Agent（如 Claude Code、Codex、DSH）通过命令行使用本软件：读取提示词、修改工作台、搜索图片库、添加生成任务"
     >
       <Fail>{error}</Fail>
       <Row title="命令行工具" help={help}>
@@ -150,7 +150,7 @@ export function Agent() {
             <button
               className={`btn quiet sm ${cliBusy === 'uninstall' ? 'loading' : ''}`}
               disabled={!!cliBusy}
-              data-tip="删掉软件装的命令，不改 PATH"
+              data-tip="删除本软件安装的命令，不修改 PATH"
               onClick={() => void install(true)}
             >
               {cliBusy === 'uninstall' && <Icon name="loader-4-line" />}
@@ -170,7 +170,7 @@ export function Agent() {
       <Row
         feature="agent"
         title="Agent 技能"
-        help="说明这些命令用法的技能文件。装进 Agent 的全局技能目录后，新开的会话就能用；也可以自己复制。"
+        help="说明命令用法的技能文件。安装到 Agent 的全局技能目录后在新会话中生效，也可以手动复制"
       >
         <span className="row">
           <button
@@ -201,13 +201,13 @@ export function Agent() {
               !info
                 ? '正在检查…'
                 : state === 'unavailable'
-                  ? `这台电脑上没找到 ${name}`
+                  ? `未在本机找到 ${name}`
                   : state === 'missing'
-                    ? '还没装技能'
+                    ? '尚未安装技能'
                     : state === 'outdated'
-                      ? '软件更新了技能，装的是旧的，点“更新”换成新的'
+                      ? '技能已有新版本，请点击「更新」'
                       : [
-                          '已安装，新开的会话就能用',
+                          '已安装，在新会话中生效',
                           <span className="path selectable">{info.path}</span>,
                         ]
             }
@@ -238,10 +238,10 @@ export function Agent() {
         );
       })}
       <Row
-        title="Agent 能做什么"
+        title="Agent 的权限"
         help={[
-          '读提示词和参数，改工作台，搜索和整理图片库，修改翻译词典，排队生成。',
-          '不能永久删除图片、修改设置或读取任何密钥。',
+          '读取提示词和参数、修改工作台、搜索和整理图片库、修改翻译词典、添加生成任务',
+          '无法永久删除图片、修改设置或读取任何密钥',
         ]}
       />
       <GenerationPreferences agent />

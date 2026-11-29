@@ -194,8 +194,8 @@ export function FilterPop({
             {filters.includeTags.length > 1 && (
               <Seg
                 items={[
-                  ['all', '全部都有'],
-                  ['any', '有任意一个'],
+                  ['all', '包含全部'],
+                  ['any', '包含任意一个'],
                 ]}
                 value={filters.tagMatch}
                 label="包含方式"

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import sharp from 'sharp';
+import { createStealthImage } from './fixtures/stealthImage.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readNovelAIMetadata } from './metadata.js';
 
@@ -18,31 +19,7 @@ function chunk(type, content = Buffer.alloc(0)) {
 }
 
 async function writeStealthPng(filePath, metadata, { compressed = true, text = {} } = {}) {
-  const width = 128;
-  const height = 128;
-  const raw = Buffer.alloc(width * height * 4, 255);
-  const json = Buffer.from(JSON.stringify(metadata));
-  const payload = compressed ? zlib.gzipSync(json) : json;
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(payload.length * 8);
-  const hidden = Buffer.concat([
-    Buffer.from(compressed ? 'stealth_pngcomp' : 'stealth_pnginfo'),
-    length,
-    payload,
-  ]);
-  if (hidden.length * 8 > width * height)
-    throw new Error('Stealth test metadata exceeds image capacity');
-
-  for (let streamIndex = 0; streamIndex < hidden.length * 8; streamIndex += 1) {
-    const x = Math.floor(streamIndex / height);
-    const y = streamIndex % height;
-    const bit = (hidden[Math.floor(streamIndex / 8)] >> (7 - (streamIndex % 8))) & 1;
-    const alphaIndex = (y * width + x) * 4 + 3;
-    raw[alphaIndex] = (raw[alphaIndex] & 0xfe) | bit;
-  }
-  const png = await sharp(raw, { raw: { width, height, channels: 4 } })
-    .png()
-    .toBuffer();
+  const png = await createStealthImage(metadata, { compressed }).png().toBuffer();
   fs.writeFileSync(
     filePath,
     Buffer.concat([
@@ -56,6 +33,90 @@ async function writeStealthPng(filePath, metadata, { compressed = true, text = {
 afterEach(() => {
   for (const directory of temporaryDirectories.splice(0))
     fs.rmSync(directory, { recursive: true, force: true });
+});
+
+describe('NovelAI WebP metadata', () => {
+  it.each([
+    ['VP8 + ALPH', false, true],
+    ['VP8L', true, false],
+  ])('reads alpha stealth from %s', async (_label, lossless, compressed) => {
+    const encoding = 'abcd'.repeat(256);
+    const image = createStealthImage(
+      {
+        Source: 'NovelAI Diffusion V4.5',
+        Comment: JSON.stringify({
+          v4_prompt: {
+            caption: {
+              base_caption: 'paper diorama',
+              char_captions: [{ char_caption: 'cardboard fox', centers: [{ x: 0.2, y: 0.6 }] }],
+            },
+          },
+          v4_negative_prompt: {
+            caption: {
+              base_caption: 'creases',
+              char_captions: [{ char_caption: 'glue stains' }],
+            },
+          },
+          seed: 0,
+          steps: 16,
+          sampler: 'k_euler',
+          scale: 4.5,
+          reference_image_multiple: [encoding],
+          reference_strength_multiple: [0.4],
+          reference_information_extracted_multiple: [0.7],
+        }),
+      },
+      { compressed },
+    );
+    const bytes = await image.webp({ lossless }).toBuffer();
+    expect(bytes.toString('ascii', 12, 16)).toBe(lossless ? 'VP8L' : 'VP8X');
+    if (!lossless) expect(bytes.includes(Buffer.from('ALPH'))).toBe(true);
+    expect(await readNovelAIMetadata('', bytes)).toMatchObject({
+      prompt_raw: 'paper diorama',
+      negative_prompt: 'creases',
+      model: 'NovelAI Diffusion V4.5',
+      seed: '0',
+      steps: 16,
+      sampler: 'k_euler',
+      guidance: 4.5,
+      width: 160,
+      height: 128,
+      prompt_structure_raw: {
+        characters: [
+          { prompt_raw: 'cardboard fox', undesired_raw: 'glue stains', center: { x: 0.2, y: 0.6 } },
+        ],
+      },
+      embedded_vibes: [{ encoding, strength: 0.4, information_extracted: 0.7 }],
+    });
+  });
+
+  it.each([1, 0.5])('returns empty metadata for ordinary WebP with opacity %s', async (alpha) => {
+    const bytes = await sharp({
+      create: { width: 80, height: 60, channels: 4, background: { r: 20, g: 40, b: 60, alpha } },
+    })
+      .webp()
+      .toBuffer();
+    expect(await readNovelAIMetadata('', bytes)).toMatchObject({
+      width: 80,
+      height: 60,
+      prompt_raw: '',
+      negative_prompt: '',
+      seed: '',
+      embedded_vibes: [],
+    });
+  });
+
+  it('returns empty metadata for a truncated WebP header', async () => {
+    const bytes = Buffer.from('RIFF\0\0\0\0WEBP', 'latin1');
+    expect(await readNovelAIMetadata('', bytes)).toMatchObject({
+      width: 0,
+      height: 0,
+      prompt_raw: '',
+      negative_prompt: '',
+      seed: '',
+      embedded_vibes: [],
+    });
+  });
 });
 
 describe('NovelAI PNG metadata', () => {
@@ -201,7 +262,7 @@ describe('NovelAI PNG metadata', () => {
         sampler: 'k_euler_ancestral',
         guidance: 6,
         model: 'NovelAI Diffusion V4.5',
-        width: 128,
+        width: 160,
         height: 128,
       });
     },

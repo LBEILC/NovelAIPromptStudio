@@ -155,7 +155,7 @@ export function GenerationStatus({
     if (!resumeTold.current && state.paused && left.length) {
       resumeTold.current = true;
       notify({
-        text: `上次退出时还有 ${left.length} 个任务没生成，队列已暂停`,
+        text: `上次退出时有 ${left.length} 个任务尚未生成，队列已暂停`,
         action: { label: '查看', onClick: () => setOpen(true) },
         source: 'background',
       });
@@ -174,12 +174,12 @@ export function GenerationStatus({
       seen.current.set(job.id, job.state);
       if (previous === job.state) continue;
       if (job.state === 'pending' && job.limitReached)
-        notify({ text: 'Agent 今天的花费已到上限，之后的生成需要你确认' });
+        notify({ text: 'Agent 今日花费已达上限，之后的生成须由你确认' });
       if (job.state === 'pending')
         notify({
           // 图片操作写清楚对哪张图做什么（"Agent 想重绘第 3 版的图里的一块，待确认"）
           text: job.operation
-            ? `Agent 想${opPlan(job).text.split(' · ')[0]}，待确认`
+            ? `Agent 请求${opPlan(job).text.split(' · ')[0]}，待确认`
             : 'Agent 添加了 1 个生成任务，待确认',
           action: { label: '查看', onClick: () => setOpen(true) },
           source: 'background',
@@ -194,7 +194,7 @@ export function GenerationStatus({
           tone: 'error',
           action:
             secretFailure(job) && onConfigure
-              ? { label: '去设置', onClick: onConfigure }
+              ? { label: '前往设置', onClick: onConfigure }
               : { label: '重试', onClick: () => void invokeUI('generate.retry', { id: job.id }) },
         });
       if (job.state === 'canceled' && previous === 'generating')
@@ -204,7 +204,7 @@ export function GenerationStatus({
             : `已停止：完成 ${job.completed} 张，其余已取消`,
         });
       if (job.state === 'skipped')
-        notify({ text: `已跳过：完成 ${job.completed} / ${job.count} 张，接着做下一项` });
+        notify({ text: `已跳过：完成 ${job.completed} / ${job.count} 张，继续下一项` });
       // 一次生成 10 张以上（批量、随机块）：完成的通知带"挑图"（1.8.6，2.47）
       if (
         job.state === 'completed' &&
@@ -227,7 +227,7 @@ export function GenerationStatus({
       // 扩图按边分块中途失败（1.8.5，2.41）：已画好的边存成了新的一版
       if (job.state === 'completed' && job.failedEdges?.length)
         notify({
-          text: `扩图没画完：${job.failedEdges.map((k) => SIDE[k]).join('、')}边生成失败${job.failure ? `：${job.failure}` : ''}，已画好的存成了新的一版`,
+          text: `扩图未完成：${job.failedEdges.map((k) => SIDE[k]).join('、')}边生成失败${job.failure ? `：${job.failure}` : ''}，已完成的部分保存为新的一版`,
           tone: 'error',
           action: { label: '查看', onClick: () => onOpen(job.tabId) },
         });
@@ -330,7 +330,7 @@ export function GenerationStatus({
       const r = await invokeUI('generate.cancel', { ids: [job.id] });
       if (!r.undo?.length) return;
       notify({
-        text: `已移除“${job.name}”的 ${Math.max(0, job.count - job.completed)} 张`,
+        text: `已移除「${job.name}」的 ${Math.max(0, job.count - job.completed)} 张`,
         duration: UNDO_MS,
         action: {
           label: '撤销',
@@ -352,7 +352,7 @@ export function GenerationStatus({
     return [
       {
         label: job.deferred ? '恢复' : '暂缓',
-        hint: job.deferred ? undefined : '先不做，留在原位',
+        hint: job.deferred ? undefined : '暂不生成，保留在原位置',
         onSelect: () => run(invokeUI('generate.defer', { id: job.id, deferred: !job.deferred })),
       },
       'sep',
@@ -411,7 +411,7 @@ export function GenerationStatus({
     <button
       className="btn quiet sm icon"
       aria-label="确认"
-      data-tip="确认这一个"
+      data-tip="确认此项"
       onClick={() => run(invokeUI('generate.confirm', { ids: [job.id] }))}
     >
       <Icon name="check-line" />
@@ -436,8 +436,8 @@ export function GenerationStatus({
         {job.previewPath ? (
           <button
             className="q-prev"
-            aria-label="看大图"
-            data-tip="看大图"
+            aria-label="查看大图"
+            data-tip="查看大图"
             onClick={() => setBig({ path: job.previewPath!, image: job.project })}
           >
             <BlurImg
@@ -515,8 +515,8 @@ export function GenerationStatus({
           {!job.continuous && !job.operation && left > 1 && !job.stop && (
             <button
               className="btn quiet sm icon"
-              aria-label="跳过这一项"
-              data-tip="这张做完就停，剩下的不发，接着做下一项"
+              aria-label="跳过此项"
+              data-tip="完成当前这张后停止，其余不再发送，继续下一项"
               onClick={() => run(invokeUI('generate.skip', { id: job.id }))}
             >
               <Icon name="skip-forward-line" />
@@ -568,7 +568,7 @@ export function GenerationStatus({
         ) : (
           <span
             className="q-grip"
-            data-tip="拖动排顺序"
+            data-tip="拖动调整顺序"
             onPointerDown={startDrag(job.id)}
             onClick={(e) => e.stopPropagation()}
           >
@@ -613,7 +613,7 @@ export function GenerationStatus({
                 </>
               )}
               {anlas(job.estimate)}
-              {job.resumedAfterExit ? ' · 上次没发完' : ''}
+              {job.resumedAfterExit ? ' · 上次未完成' : ''}
             </small>
           )}
         </div>
@@ -647,7 +647,7 @@ export function GenerationStatus({
                   恢复
                 </button>
               ) : null}
-              <MenuButton label="这一项的操作" items={() => jobMenu(job)} menuKey={`q-${job.id}`} />
+              <MenuButton label="此项的操作" items={() => jobMenu(job)} menuKey={`q-${job.id}`} />
             </>
           )}
         </div>
@@ -672,8 +672,8 @@ export function GenerationStatus({
   const endless = live.some((j) => j.continuous);
   const today = state.today;
   const todayText = relay
-    ? `今天生成了 ${today?.images ?? state.settings.spentImagesToday ?? 0} 张`
-    : `今天已花 ${(today?.anlas ?? state.spentToday ?? 0).toLocaleString('en-US')} Anlas${today?.estimated ? '*' : ''}${today ? ` · ${today.images} 张` : ''}`;
+    ? `今日已生成 ${today?.images ?? state.settings.spentImagesToday ?? 0} 张`
+    : `今日已用 ${(today?.anlas ?? state.spentToday ?? 0).toLocaleString('en-US')} Anlas${today?.estimated ? '*' : ''}${today ? ` · ${today.images} 张` : ''}`;
   const pendTotal = pending.reduce((n, j) => n + j.count, 0);
   const pendCost = pending.reduce((n, j) => n + (j.estimate || 0), 0);
   const pendOps = pending.some((j) => j.operation);
@@ -730,7 +730,7 @@ export function GenerationStatus({
               onClick={() => setOpen(!open)}
             >
               {running
-                ? `${running.continuous ? `生成中 · 第 ${running.index} 张` : `${busyVerb(running.operation)} · ${stepOf(running)}`}${queued.length ? ` · 还有 ${queued.length} 个` : ''}`
+                ? `${running.continuous ? `生成中 · 第 ${running.index} 张` : `${busyVerb(running.operation)} · ${stepOf(running)}`}${queued.length ? ` · 另有 ${queued.length} 个` : ''}`
                 : state.paused
                   ? queued.length
                     ? `队列已暂停 · ${queued.length} 个`
@@ -773,21 +773,24 @@ export function GenerationStatus({
       >
         <div className="q-top">
           <b>生成队列</b>
-          <span className="q-today mono" data-tip={today?.estimated ? '带 * 的含估算' : undefined}>
+          <span
+            className="q-today mono"
+            data-tip={today?.estimated ? '带 * 的数值含估算' : undefined}
+          >
             {todayText}
           </span>
         </div>
         {!busy && !pending.length && !state.paused && (
-          <div className="q-empty">没有在生成或排队的任务</div>
+          <div className="q-empty">没有正在生成或排队的任务</div>
         )}
         {state.paused && (
           <div className="q-paused">
             <Icon name="pause-circle-line" />
             {running
-              ? '队列已暂停：正在生成的这张做完就停，后面的先不发'
+              ? '队列已暂停：完成当前这张后停止，后续任务暂不发送'
               : queued.length
-                ? `队列已暂停，${queued.length} 个任务在等。可以接着在工作台点“加入队列”，排好后点“继续”`
-                : '队列已暂停：在工作台点“加入队列”只排不发，排好后点“继续”一起生成'}
+                ? `队列已暂停，${queued.length} 个任务等待中。可继续在工作台点击「加入队列」，排好后点击「继续」`
+                : '队列已暂停：在工作台点击「加入队列」仅排队不发送，排好后点击「继续」一起生成'}
           </div>
         )}
         {(running || line.length > 0) && (
@@ -803,7 +806,7 @@ export function GenerationStatus({
             <div className="q-h">
               Agent 添加了 {pending.length} 个{pendOps ? '任务' : '生成任务'}，待确认
               <small>
-                确认后排进队列，逐张发送。未确认的不会发送，{relay ? '也不计费' : '也不消耗 Anlas'}
+                确认后加入队列，逐张发送。未确认的不会发送，{relay ? '也不计费' : '也不消耗 Anlas'}
                 。
               </small>
             </div>
@@ -855,8 +858,8 @@ export function GenerationStatus({
                 : leftImages
                   ? `剩余 ${leftImages} 张${relay ? '' : leftCost ? ` · 约 ${Math.round(leftCost)} Anlas` : ' · 免费'}`
                   : busy
-                    ? '没有要发的了'
-                    : '还没有排队的任务'}
+                    ? '没有待发送的任务'
+                    : '暂无排队的任务'}
             </span>
             {(running || queued.length > 0 || state.paused) &&
               (state.paused ? (
@@ -867,7 +870,7 @@ export function GenerationStatus({
               ) : (
                 <button
                   className="btn sm"
-                  data-tip="正在生成的这张做完就停，后面的先不发"
+                  data-tip="完成当前这张后停止，后续任务暂不发送"
                   onClick={() => run(invokeUI('generate.pause', {}))}
                 >
                   <Icon name="pause-line" />

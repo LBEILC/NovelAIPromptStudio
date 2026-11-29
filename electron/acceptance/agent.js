@@ -155,7 +155,7 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
   await h.section('Agent');
   await h.check(
     'Agent 页面包含工具、能力和生成设置',
-    `(()=>{const page=document.querySelector('[data-settings-section=agent]');return ['命令行工具','Agent 技能','Agent 能做什么','生成方式','花费上限'].every(label=>page.textContent.includes(label))})()`,
+    `(()=>{const page=document.querySelector('[data-settings-section=agent]');return ['命令行工具','Agent 技能','Agent 的权限','生成方式','花费上限'].every(label=>page.textContent.includes(label))})()`,
     undefined,
     'once',
   );
@@ -224,7 +224,7 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
     ['dsh', 'DSH', '安装'],
   ]) {
     await h.click(action, row(title));
-    await h.wait(`(${row(title)}).textContent.includes('已安装，新开的会话就能用')`);
+    await h.wait(`(${row(title)}).textContent.includes('已安装，在新会话中生效')`);
     await h.check(`${title} 一键${action}写入隔离技能目录`, async () => {
       const info = (await setupState()).skills[target];
       return (
@@ -242,7 +242,7 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
       );
     });
     await h.click('卸载', row(title));
-    await h.wait(`(${row(title)}).textContent.includes('还没装技能')`);
+    await h.wait(`(${row(title)}).textContent.includes('尚未安装技能')`);
     await h.check(
       `${title} 卸载后状态为 missing`,
       async () => (await setupState()).skills[target].state === 'missing',
@@ -410,7 +410,7 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
   );
   await h.click('撤销', 'document.querySelector(".toast:not(.leaving)")');
   await h.wait(
-    `document.querySelector('.toast:not(.leaving)')?.textContent.includes('提示词已经又改过，不能撤销 Agent 的这次修改')`,
+    `document.querySelector('.toast:not(.leaving)')?.textContent.includes('提示词已再次修改，无法撤销 Agent 的此次修改')`,
   );
   await h.check(
     '用户编辑后撤销 Agent 修改使用界面文案',

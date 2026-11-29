@@ -146,8 +146,8 @@ export function NameAI({
           ask
             ? {
                 title: '根据提示词起名？',
-                body: `会把所选图片的提示词发给你在设置里配置的 AI 服务（${target}），不会发送图片本身。`,
-                tail: '名称建议先列出来，由你逐个修改、接受或放弃，不会自动改名。',
+                body: `将把所选图片的提示词发送给你在设置中配置的 AI 服务（${target}），不会发送图片本身`,
+                tail: '将先列出名称建议，由你逐个修改、接受或放弃，不会自动重命名',
                 ok: '开始起名',
               }
             : null
@@ -200,7 +200,7 @@ export function NameAI({
         )}
         {phase === 'list' && (
           <>
-            <p>名称可以直接修改，接受后才会生效。</p>
+            <p>名称可直接修改，接受后生效</p>
             <FlipScope root={box}>
               <div className="lnm-list scroll" ref={box}>
                 {list.map(({ item: r, leaving }) => (
@@ -259,7 +259,7 @@ export function NameAI({
                       </span>
                     </div>
                     <div className="lnm-orig">
-                      <span className="label">原来</span>
+                      <span className="label">原名称</span>
                       {r.original ? (
                         <span data-tip-overflow={r.original}>{r.original}</span>
                       ) : (
@@ -281,7 +281,7 @@ export function NameAI({
                           </button>
                           <button
                             className="btn quiet sm icon"
-                            aria-label="去掉"
+                            aria-label="移除"
                             onClick={() => {
                               const next = rows.map((x) =>
                                 x.key === r.key ? { ...x, state: 'gone' as const } : x,

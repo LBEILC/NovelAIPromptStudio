@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { bundledMiSans } from '../scripts/font-vite.mjs';
 import { startServices } from './services.mjs';
+import { maintenanceScenario } from './maintenance.mjs';
 import { createSession } from './session.mjs';
 import { resetPreviewUpdate } from './handlers.mjs';
 
@@ -112,6 +113,15 @@ function previewZip() {
   return out;
 }
 async function scenario({ action, value }) {
+  if (action === 'library-health') {
+    maintenanceScenario.value = String(value);
+    return {};
+  }
+  if (action === 'library-notice') {
+    // 启动时跳过了读不出来的记录、工作台只读或用量无法确认（#23）：真实来源见 src/lib/libraryHealth.ts
+    emit({ type: 'library-health', ...value });
+    return {};
+  }
   if (action === 'onboarding') {
     session.resetOnboarding();
     return { reload: true };

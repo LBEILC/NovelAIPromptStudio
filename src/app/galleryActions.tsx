@@ -196,19 +196,19 @@ export function useGalleryActions({
     const clearing = scope === 'empty';
     // 清空回收站时两种一起清，确认框写各有几条（1.6.0）
     const detachedNote = records.length
-      ? `另有 ${records.length} 张只从作品去掉的图，清空后不能再放回，它们在别的作品里还在。`
+      ? `另有 ${records.length} 张仅从作品中移除的图片，清空后无法放回，这些图片在其他作品中仍保留`
       : '';
     if (
       !(await requestConfirmation({
         title: clearing
           ? '清空回收站？'
           : ids.length === 1
-            ? '永久删除这张图片？'
+            ? '永久删除此图片？'
             : `永久删除这 ${ids.length} 张图片？`,
         message: clearing
           ? ids.length
             ? `将永久删除回收站中的 ${ids.length} 张图片，此操作无法撤销。原文件不受影响。${detachedNote}`
-            : `回收站里有 ${records.length} 张只从作品去掉的图，清空后不能再放回。它们在别的作品里还在，不会被删除。`
+            : `回收站中有 ${records.length} 张仅从作品中移除的图片，清空后无法放回。这些图片在其他作品中仍保留，不会被删除`
           : `将删除图片库中保存的${ids.length === 1 ? '副本' : ` ${ids.length} 份副本`}及其记录，此操作无法撤销。原文件不受影响。${detachedNote}`,
         detail: deletionDetail(impact, ''),
         okText: clearing ? '清空回收站' : '永久删除',
@@ -274,7 +274,7 @@ export function useGalleryActions({
       try {
         const result = await invokeUI('work.restore-detached', { undo: record.undo });
         if (result?.restored) back.push(record);
-        else failed.push(`${workLabel(record.workName, '那个作品')}已经不在了`);
+        else failed.push(`${workLabel(record.workName, '该作品')}已不存在`);
       } catch (error) {
         failed.push(error instanceof Error ? error.message : String(error));
       }
@@ -321,8 +321,8 @@ export function useGalleryActions({
     await reloadAfterGalleryAction();
     showToast(
       records.length === 1
-        ? '已不再恢复，这张图在别的作品里还在'
-        : `已不再恢复 ${records.length} 张，它们在别的作品里还在`,
+        ? '已不再恢复，此图片在其他作品中仍保留'
+        : `已不再恢复 ${records.length} 张，这些图片在其他作品中仍保留`,
     );
   };
 
@@ -338,7 +338,7 @@ export function useGalleryActions({
     await reloadLibrary(galleryView);
     notify({
       tone: 'success',
-      text: '已给 ' + ids.length + ' 张图片起名',
+      text: '已为 ' + ids.length + ' 张图片起名',
       action: {
         label: '撤销',
         onClick: async () => {
@@ -517,11 +517,11 @@ export function useGalleryActions({
   const deleteGalleryCollection = async (collection: Collection) => {
     if (
       !(await requestConfirmation({
-        title: `删除${collection.kind === 'smart' ? '智能收藏集' : '收藏集'}"${collection.name}"？`,
+        title: `删除${collection.kind === 'smart' ? '智能收藏集' : '收藏集'}「${collection.name}」？`,
         message:
           collection.kind === 'smart'
-            ? '智能收藏集只保存筛选条件，删除后图片不受影响。'
-            : `收藏集中的 ${collection.active_member_count ?? collection.member_ids?.length ?? 0} 张图片不会被删除，仍可在"全部图片"中找到。`,
+            ? '智能收藏集仅保存筛选条件，删除后图片不受影响'
+            : `收藏集中的 ${collection.active_member_count ?? collection.member_ids?.length ?? 0} 张图片不会被删除，仍可在「全部图片」中找到`,
         okText: '删除',
         danger: true,
       }))
@@ -535,7 +535,9 @@ export function useGalleryActions({
     if (activeCollectionId === collection.id || editingSmartCollectionId === collection.id)
       selectGalleryCollection('');
     await reloadCollections();
-    showToast(`已删除${collection.kind === 'smart' ? '智能收藏集' : '收藏集'}"${collection.name}"`);
+    showToast(
+      `已删除${collection.kind === 'smart' ? '智能收藏集' : '收藏集'}「${collection.name}」`,
+    );
     return true;
   };
 
@@ -551,7 +553,7 @@ export function useGalleryActions({
       { collectionId: collectionId, ids: projectIds },
     );
     if (!result?.ok) {
-      showToast(result?.error || '更新收藏集里的图片失败', 'error');
+      showToast(result?.error || '更新收藏集中的图片失败', 'error');
       return false;
     }
     const updated = await reloadCollections();
@@ -559,7 +561,7 @@ export function useGalleryActions({
     const success = result.summary?.success || 0;
     const skipped = result.summary?.skipped || 0;
     showToast(
-      `已${action === 'remove' ? '移出' : '加入'}收藏集"${(updated || galleryCollections).find((collection) => collection.id === collectionId)?.name || ''}"`,
+      `已${action === 'remove' ? '移出' : '加入'}收藏集「${(updated || galleryCollections).find((collection) => collection.id === collectionId)?.name || ''}」`,
     );
     return true;
   };

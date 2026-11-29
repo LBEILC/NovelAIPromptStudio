@@ -60,11 +60,11 @@ export const stillIn = (r: DetachedRecord) => {
                 : `${namedWork(x.workName) ? '' : '的'}第 ${x.number} 版`),
           ),
         ),
-      ].join('、') + '里还在'
-    : '图片库里还在';
+      ].join('、') + '中仍保留'
+    : '仍保留在图片库中';
 };
 const detachedTip = (r: DetachedRecord) =>
-  `只从${workLabel(r.workName, '一个作品')}里去掉，${stillIn(r)}`;
+  `仅从${workLabel(r.workName, '一个作品')}中移除，${stillIn(r)}`;
 const thumb = (c: Pick<LibraryCard, 'thumbnail_path' | 'image_path'>) =>
   mediaUrl(c.thumbnail_path || c.image_path);
 
@@ -577,7 +577,7 @@ function Cards({
               />
               {/* 恢复备份后这台电脑上找不到原图（1.7.0） */}
               {shown.missing && (
-                <span className="lmissing" data-tip="恢复备份时没有在这台电脑上找到这张图的文件">
+                <span className="lmissing" data-tip="恢复备份时未在本机找到此图片的文件">
                   <Icon name="file-damage-line" />
                   图片缺失
                 </span>
@@ -615,7 +615,7 @@ function Cards({
                   className={`stack ${n > 1 || work ? 'lstack' : ''}`}
                   data-tip={
                     originOnly
-                      ? '作品 · 还没生成'
+                      ? '作品 · 未生成'
                       : work
                         ? `作品 · ${n} 张`
                         : n > 1

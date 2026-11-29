@@ -1,3 +1,5 @@
+import { createLibraryMaintenance } from '../electron/libraryMaintenance.js';
+import { createCardSync } from '../electron/cardSync.js';
 import { deleteLibraryImages } from '../electron/deleteLibraryImages.js';
 import { blurCommands } from '../electron/commands/blur.js';
 import { CommandError } from '../electron/commands/registry.js';
@@ -107,6 +109,8 @@ export function createPreviewHandlers({
   preferences,
   dataDirectory,
   assetsDirectory,
+  maintenanceBusy,
+  protectedFiles,
   readImage,
   emit,
   state,
@@ -246,8 +250,23 @@ export function createPreviewHandlers({
     return clipboard.writeText(String(text));
   });
 
+  const maintenance = createLibraryMaintenance({
+    openDirectory: (directory) => shell.openPath(directory),
+    database,
+    assetsDirectory: () => assetsDirectory,
+    dataDirectory,
+    protectedFiles,
+    busy: () =>
+      maintenanceBusy() ||
+      activeImports.size > 0 ||
+      storageMigrationActive ||
+      permanentDeletionActive,
+    emit: emit,
+  });
+  Object.assign(commandHandlers, maintenance.handlers);
+  const syncBySender = new WeakMap();
   const cardProgressRequests = new Map();
-  registerCommand('library.cards', async (input, event) => {
+  const requestCards = async (input, event) => {
     const request = input;
     await contentBackfill;
     let subscription = cardProgressRequests.get(event.sender.id);
@@ -275,6 +294,20 @@ export function createPreviewHandlers({
     } finally {
       if (--subscription.count === 0) cardProgressRequests.delete(event.sender.id);
     }
+  };
+  registerCommand('library.cards', requestCards);
+  registerCommand('library.cards.sync', async (input, event) => {
+    let sync = syncBySender.get(event.sender);
+    if (!sync) {
+      sync = createCardSync();
+      syncBySender.set(event.sender, sync);
+    }
+    return sync(
+      input.view || 'all',
+      await requestCards(input, event),
+      input.since,
+      database.cardHealth(),
+    );
   });
 
   registerCommand('collection.create', (input, _event) => {
@@ -1338,7 +1371,9 @@ export function createPreviewHandlers({
   registerCommand('agent.reveal', () => ({ ok: true }));
   return {
     handlers: commandHandlers,
+    maintenance,
     async close() {
+      await maintenance.close();
       for (const controller of activeImports.values()) controller.abort();
       for (const id of [...preparedImports.keys()]) await releasePreparedImport(id);
       for (const controller of dictionaryTranslations.values()) controller.abort();

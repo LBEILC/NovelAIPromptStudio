@@ -39,14 +39,14 @@ export async function extraLibraryChecks({
     await settled();
   }
   await check(
-    '全部都有要求同时命中全部包含的 Tag',
+    '包含全部要求同时命中全部包含的 Tag',
     `document.querySelector('.lcount')?.textContent.trim().split('，')[0].endsWith('${filterGalleryProjects(projects, { includeTags, tagMatch: 'all' }).length} 张')===true`,
     undefined,
     'once',
   );
-  await click('有任意一个');
+  await click('包含任意一个');
   await check(
-    '有任意一个接受任一包含的 Tag',
+    '包含任意一个接受任一包含的 Tag',
     `document.querySelector('.lcount')?.textContent.trim().split('，')[0].endsWith('${filterGalleryProjects(projects, { includeTags, tagMatch: 'any' }).length} 张')===true`,
     undefined,
     'once',
@@ -135,7 +135,7 @@ export async function extraLibraryChecks({
     'once',
   );
   await key('a', mod, grid);
-  await click('移出这个收藏集', bar);
+  await click('移出此收藏集', bar);
   await wait('!!document.querySelector(".libp .empty")');
   await check(
     '多选移出收藏集保留原图片',

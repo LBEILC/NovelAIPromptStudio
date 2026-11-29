@@ -70,7 +70,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
       <Col
         feature="token"
         title="持久令牌"
-        help="在 NovelAI 网站的账号设置里创建持久令牌（Persistent API Token）。加密后保存在这台电脑上，软件不保存明文。"
+        help="在 NovelAI 网站的账号设置中创建持久令牌（Persistent API Token）。加密保存在本机，本软件不保存明文"
       >
         <Swap k={`tok-${edit}`}>
           <div className="row">
@@ -101,7 +101,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
                 <button
                   className={`btn ink sm ${busy ? 'loading' : ''}`}
                   disabled={busy || !token.trim()}
-                  data-tip={!token.trim() ? '先粘贴持久令牌' : undefined}
+                  data-tip={!token.trim() ? '请先粘贴持久令牌' : undefined}
                   onClick={() => void save()}
                 >
                   {busy && <Icon name="loader-4-line" />}
@@ -143,7 +143,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
       <Fail>
         {error ||
           (tokenBad && store === 'unreadable'
-            ? '已保存的持久令牌无法读取，请点"更换"重新填写。'
+            ? '无法读取已保存的持久令牌，请点击「更换」重新填写'
             : // 钥匙串被拒绝时查余额必然失败，原因已经在页面顶上说了
               store === 'denied'
               ? ''
@@ -155,7 +155,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
           help={
             sub?.active
               ? `${TIERS[sub.tier] || '已订阅'} · 每次生成前显示本次消耗`
-              : '未订阅 · 每次生成都要花 Anlas'
+              : '未订阅 · 每次生成均消耗 Anlas'
           }
         >
           <span className="row">
@@ -174,7 +174,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
       {has && !!sub?.active && (
         <Col
           title="V5 免费用量"
-          help={`已用 ${sub.usage?.percent || 0}%，大约每 20 分钟恢复 1%。用完后 V5 的生成要花 Anlas；V4.5 及更早的模型不受这个限制。`}
+          help={`已用 ${sub.usage?.percent || 0}%，约每 20 分钟恢复 1%。用完后 V5 生成将消耗 Anlas；V4.5 及更早的模型不受此限制`}
         >
           <div
             className="progress ink"
@@ -191,7 +191,7 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
   return (
     <SetPage
       title="NovelAI 账号"
-      desc="用你自己的 NovelAI 账号，或者通过中转站在这里生成图片。本软件是非官方工具，与 NovelAI 没有隶属关系；这样使用是否符合 NovelAI 的服务条款，由你自己判断并承担。"
+      desc="使用你自己的 NovelAI 账号或通过中转站生成图片。本软件为非官方工具，与 NovelAI 无隶属关系；此用法是否符合 NovelAI 服务条款，由你自行判断并承担责任"
     >
       <KeychainBanner store={g.settings.secretStore} />
       <Row
@@ -199,8 +199,8 @@ export function Account({ onSaved }: { onSaved?: () => void }) {
         title="连接方式"
         help={
           mode === 'relay'
-            ? '中转站是第三方服务，能看到你的提示词和生成的图，按它自己的价格计费。'
-            : '直接连 NovelAI，用你自己账号的 Anlas 和订阅。'
+            ? '中转站为第三方服务，可以看到你的提示词和生成的图片，按其自身价格计费'
+            : '直接连接 NovelAI，使用你账号的 Anlas 和订阅'
         }
       >
         <Seg
@@ -312,17 +312,15 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
   const fallback =
     sel === activeSlot ? slots.find((s) => s.id !== sel && s.hasKey && known(s.id)) : undefined;
   const removeBlocked =
-    sel === activeSlot && !fallback ? '这是唯一存了 Key 的中转站，不能删除' : '';
+    sel === activeSlot && !fallback ? '这是唯一保存了 Key 的中转站，无法删除' : '';
   const remove = async () => {
     const s = slotOf(sel);
     if (!s?.custom || removeBlocked || busy) return;
     const label = customName(sel);
     if (
       !(await ask({
-        title: `删除“${label}”？`,
-        body: `它的地址和 Key 会从这台电脑上删掉，以后要用得重新填写。${
-          fallback ? `删除后改用“${nameOf(fallback.id)}”。` : ''
-        }`,
+        title: `删除「${label}」？`,
+        body: `其地址和 Key 将从本机删除，再次使用时须重新填写。${fallback ? `删除后改用「${nameOf(fallback.id)}」` : ''}`,
         ok: '删除',
         danger: true,
       }))
@@ -334,7 +332,9 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
       setSel(fallback?.id ?? activeSlot);
       reset();
       notify({
-        text: fallback ? `已删除“${label}”，改用“${nameOf(fallback.id)}”` : `已删除“${label}”`,
+        text: fallback
+          ? `已删除「${label}」，改用「${nameOf(fallback.id)}」`
+          : `已删除「${label}」`,
         tone: 'success',
       });
     } catch (e) {
@@ -422,15 +422,15 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
   const models = saved?.models ?? null;
   const result = tested
     ? tested.models
-      ? `连接成功 · 可以用：${modelNames(tested.models)}`
-      : '没读到这个中转站有哪些模型，所有模型都可以选；它没有的会在生成时报错'
+      ? `连接成功 · 可用模型：${modelNames(tested.models)}`
+      : '无法获取该中转站的模型列表，已列出全部模型；不支持的模型将在生成时报错'
     : active && !dirty
       ? models
-        ? `可以用：${modelNames(models)}`
-        : '没读到这个中转站有哪些模型，所有模型都可以选；它没有的会在生成时报错'
+        ? `可用模型：${modelNames(models)}`
+        : '无法获取该中转站的模型列表，已列出全部模型；不支持的模型将在生成时报错'
       : '';
-  const tip = !url.trim() ? '先填地址' : !ready ? '先填 Key' : undefined;
-  const savedHint = (id: string) => (slotOf(id)?.hasKey ? '已存 Key' : undefined);
+  const tip = !url.trim() ? '请先填写地址' : !ready ? '请先填写 Key' : undefined;
+  const savedHint = (id: string) => (slotOf(id)?.hasKey ? '已保存 Key' : undefined);
   return (
     <>
       <Col
@@ -438,7 +438,7 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
         help={
           preset
             ? preset.note
-            : '选一个实测过的中转站，地址会自动填好，只要填 Key；也可以添加自定义中转站，自己填地址。每个中转站的地址和 Key 分开保存，切换不用重填。'
+            : '选择已实测的中转站时地址自动填写，仅需填写 Key；也可添加自定义中转站并填写地址。各中转站的地址和 Key 分别保存，切换时无须重新填写'
         }
       >
         <div className="row">
@@ -477,12 +477,12 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
         </div>
         {preset && target && (
           <small className="relay-endpoint">
-            生成请求会发到 <span className="mono">{target.generate}</span>
+            生成请求将发送到 <span className="mono">{target.generate}</span>
           </small>
         )}
       </Col>
       {!preset && slotOf(sel)?.custom && (
-        <Col title="名称" help="下拉里显示的名字；不填就用地址的域名。">
+        <Col title="名称" help="显示在下拉列表中的名称，留空时使用地址的域名">
           <div className="row">
             <label className="field sm set-key">
               <input
@@ -513,7 +513,7 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
       {!preset && (
         <Col
           title="地址"
-          help="中转站给的地址，例如 https://api.example.com；给的是以 /ai/generate-image 结尾的完整地址就照原样粘贴。"
+          help="中转站提供的地址，如 https://api.example.com；若提供的是以 /ai/generate-image 结尾的完整地址，直接粘贴即可"
         >
           <label className="field sm mono set-key">
             <input
@@ -533,20 +533,17 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
             <small className="relay-endpoint">
               {target ? (
                 <>
-                  生成请求会发到 <span className="mono">{target.generate}</span>
-                  {!target.stream && '，生成时没有进度预览'}
+                  生成请求将发送到 <span className="mono">{target.generate}</span>
+                  {!target.stream && '，生成时无进度预览'}
                 </>
               ) : (
-                '地址无效：要以 https:// 开头，不能带 ? 或 #'
+                '地址无效：须以 https:// 开头，且不能包含 ? 或 #'
               )}
             </small>
           )}
         </Col>
       )}
-      <Col
-        title="Key"
-        help="中转站给的 Key。每个中转站分开保存，加密存在这台电脑上，软件不保存明文。"
-      >
+      <Col title="Key" help="中转站提供的 Key。各中转站分别保存，加密保存在本机，本软件不保存明文">
         <Swap k={`key-${sel}-${keyEdit}`}>
           <div className="row">
             {keyEdit ? (
@@ -621,7 +618,7 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
             <button
               className={`btn ink sm ${busy === 'save' ? 'loading' : ''}`}
               disabled={!!busy || !ready || !dirty}
-              data-tip={tip || (!dirty ? '没有改动' : undefined)}
+              data-tip={tip || (!dirty ? '没有修改' : undefined)}
               onClick={() => void save()}
             >
               {busy === 'save' && <Icon name="loader-4-line" />}
@@ -631,13 +628,13 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
         }
       >
         <Swap k={error ? '' : result}>
-          <small className="relay-result">{error ? '' : result || '还没有连接'}</small>
+          <small className="relay-result">{error ? '' : result || '尚未连接'}</small>
         </Swap>
       </Col>
       <Fail>
         {error ||
           (keyBad && store === 'unreadable'
-            ? '已保存的中转站 Key 无法读取，请点"更换"重新填写。'
+            ? '无法读取已保存的中转站 Key，请点击「更换」重新填写'
             : store === 'denied'
               ? ''
               : g.accountError)}
@@ -647,13 +644,13 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
           title="用量"
           help={
             usage?.used != null
-              ? '额度的数字和中转站网站上显示的一样；余额请到它的网站上查看。'
-              : '中转站按它自己的价格计费，余额请到中转站的网站上查看。生成前不显示消耗。'
+              ? '额度数值与中转站网站上的显示一致；余额请在中转站网站上查看'
+              : '中转站按其自身价格计费，余额请在中转站网站上查看。生成前不显示消耗'
           }
         >
           {usage?.used != null && (
             <span className="mono relay-used">
-              这个 Key 已用 {quotaText(usage.used)} 额度
+              此 Key 已用 {quotaText(usage.used)} 额度
               {usage.available != null && ` · 还剩 ${quotaText(usage.available)} 额度`}
             </span>
           )}
@@ -686,7 +683,7 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
         <h2>新建空白作品</h2>
         <Row
           title="模型"
-          help="跟随上次生成时，用最近一次生成的参数和尺寸；选了模型时，用这个模型的默认参数。"
+          help="选择「跟随上次生成」时使用最近一次生成的参数和尺寸；选择模型时使用该模型的默认参数"
         >
           <Dropdown
             label="新建空白作品的模型"
@@ -706,7 +703,7 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
               ...MODEL_ORDER.map((id) => ({
                 label: MODEL_CAPS[id].name,
                 checked: s.blankModel === id,
-                disabled: offered && !offered.includes(id) ? '中转站没有这个模型' : false,
+                disabled: offered && !offered.includes(id) ? '中转站不支持此模型' : false,
                 onSelect: () => save({ blankModel: id }),
               })),
             ]}
@@ -716,8 +713,8 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
         <Row
           title="无人值守连续生成"
           help={[
-            '开启后张数可选“持续生成”，直到手动停止。请求仍逐张发送。',
-            'NovelAI 的接口说明写着“所有生成请求必须由人的操作发起”。开启前会再次提醒，风险自负。',
+            '开启后张数可选择「持续生成」，直到手动停止。请求仍逐张发送',
+            'NovelAI 的接口说明规定「所有生成请求必须由人的操作发起」。开启前将再次提醒，风险自负',
           ]}
         >
           <Switch
@@ -728,9 +725,9 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
               if (
                 await ask({
                   title: '开启无人值守连续生成？',
-                  body: 'NovelAI 的接口说明里写着：',
+                  body: 'NovelAI 的接口说明规定：',
                   quote: `${quote}（所有生成请求必须由人的操作发起）`,
-                  tail: '连续生成可能不符合 NovelAI 的服务条款，账号受到的影响由你自行承担。请求仍逐张发送。',
+                  tail: '连续生成可能不符合 NovelAI 的服务条款，对账号造成的影响由你自行承担。请求仍逐张发送',
                   ok: '仍然开启',
                 })
               )
@@ -749,11 +746,11 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
   return (
     <>
       <h2>Agent 生成</h2>
-      <Row title="生成方式" help="默认由 Agent 加入队列，在标题栏确认后逐张发送。">
+      <Row title="生成方式" help="默认由 Agent 加入队列，在标题栏确认后逐张发送">
         <Seg
           label="生成方式"
           items={[
-            ['confirm', '排好队等我确认'],
+            ['confirm', '加入队列，待我确认'],
             ['direct', '直接生成'],
           ]}
           value={s.agentMode}
@@ -763,9 +760,9 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
             if (
               await ask({
                 title: '允许 Agent 直接生成？',
-                body: `开启后，Agent 发起的生成无需确认，将直接发送并${relay ? '按张计费' : '消耗 Anlas'}。NovelAI 的接口说明里写着：`,
+                body: `开启后，Agent 发起的生成无须确认，将直接发送并${relay ? '按张计费' : '消耗 Anlas'}。NovelAI 的接口说明规定：`,
                 quote,
-                tail: '建议同时开启下面的“花费上限”。',
+                tail: '建议同时开启下方的「花费上限」',
                 ok: '直接生成',
               })
             )
@@ -777,8 +774,8 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
         title="花费上限"
         help={
           relay
-            ? '默认关闭。开启后可设置每天最多生成几张，达到上限时暂停 Agent 的生成。'
-            : '默认关闭。开启后可设置每日 Anlas 上限，达到上限时暂停 Agent 的生成。'
+            ? '默认关闭。开启后可设置每日最多生成的张数，达到上限时暂停 Agent 的生成'
+            : '默认关闭。开启后可设置每日 Anlas 上限，达到上限时暂停 Agent 的生成'
         }
         style={{ borderBottom: 0 }}
       >

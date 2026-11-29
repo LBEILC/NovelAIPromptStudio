@@ -86,6 +86,11 @@ export function migrateGenerationVersions(connection, filePath, { copy = fs.copy
 export function versionSignature(project) {
   project = hydrateParameters(project);
   const s = project.prompt_structure;
+  if (
+    s?.characters != null &&
+    (!Array.isArray(s.characters) || s.characters.some((c) => !c || typeof c !== 'object'))
+  )
+    throw Error('版本提示词结构损坏，已保留原始记录');
   return JSON.stringify([
     project.metadata.prompt_raw,
     project.metadata.negative_prompt,
@@ -377,14 +382,29 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
           .filter((id) => /^[a-f0-9]{64}$/.test(id)),
       );
     },
-    referencedPaths() {
-      return connection
-        .prepare('SELECT snapshot_json FROM work_versions UNION ALL SELECT origin_json FROM works')
-        .all()
-        .flatMap((row) => {
-          const p = JSON.parse(row.snapshot_json);
-          return [p.image_path, p.thumbnail_path].filter(Boolean);
-        });
+    *referencedPaths({ includeThumbnails = true } = {}) {
+      for (const [table, column] of [
+        ['work_versions', 'snapshot_json'],
+        ['works', 'origin_json'],
+      ]) {
+        for (const row of connection
+          .prepare(
+            `SELECT json_type(${column}) AS kind,
+          json_extract(${column}, '$.image_path') AS image,
+          json_extract(${column}, '$.thumbnail_path') AS thumb,
+          json_type(${column}, '$.image_path') AS imageType,
+          json_type(${column}, '$.thumbnail_path') AS thumbType FROM ${table}`,
+          )
+          .iterate()) {
+          if (
+            row.kind !== 'object' ||
+            [row.imageType, row.thumbType].some((type) => type && !['null', 'text'].includes(type))
+          )
+            throw Error('作品快照无效，已保留临时图片');
+          if (row.image) yield row.image;
+          if (includeThumbnails && row.thumb) yield row.thumb;
+        }
+      }
     },
     bindOriginal(workId, image) {
       return atomic(() => {

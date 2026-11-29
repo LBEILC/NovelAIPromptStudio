@@ -56,7 +56,7 @@ export function useExport() {
   );
 
   const start = (s: ExportSource) => {
-    if (running.current) return notify({ text: '正在导出图片，完成后再导出别的', tone: 'info' });
+    if (running.current) return notify({ text: '正在导出图片，请等待完成后再导出', tone: 'info' });
     setSource(s);
     setEst(null);
     setError('');
@@ -93,7 +93,7 @@ export function useExport() {
       setOpen(false);
       notify({
         text: r.skipped
-          ? `已导出 ${n(r.count)} 张，${n(r.skipped)} 张找不到原文件，已跳过`
+          ? `已导出 ${n(r.count)} 张，${n(r.skipped)} 张未找到原文件，已跳过`
           : `已导出 ${n(r.count)} 张`,
         tone: 'success',
         duration: 6000,
@@ -131,8 +131,7 @@ export function useExport() {
     >
       <h3>{title}</h3>
       <p>
-        导出的是原图，提示词和参数会一起带走。对方把图拖进本软件，或者别的能读 NovelAI
-        图片信息的工具，就能看到。
+        导出的是原图，包含提示词和参数。将图片拖入本软件或其他可读取 NovelAI 图片信息的工具即可查看
       </p>
       <div className="export-row">
         <span>格式</span>
@@ -148,8 +147,8 @@ export function useExport() {
       </div>
       <small className="help">
         {format === 'zip'
-          ? '一个文件，方便发给别人'
-          : `在选的位置新建「${est?.name || '…'}」文件夹，图片放在里面`}
+          ? '单个文件，便于分享'
+          : `在所选位置新建「${est?.name || '…'}」文件夹并存放图片`}
         {est ? ` · 约 ${bytes(est.bytes)}` : ''}
       </small>
       {error && (
@@ -161,7 +160,7 @@ export function useExport() {
       {est && !est.count && !error && (
         <div className="banner">
           <Icon name="information-line" />
-          <span>没有可以导出的图片：回收站里的图不导出</span>
+          <span>没有可导出的图片：回收站中的图片不会导出</span>
         </div>
       )}
       <div className="acts">

@@ -92,7 +92,7 @@ export function NewsCard({
                         onGo(value.page!.item.goto!);
                       }}
                     >
-                      去试试
+                      前往查看
                     </button>
                   )}
                 </>
@@ -100,7 +100,7 @@ export function NewsCard({
                 <>
                   <span className="news-ver">
                     <Icon name="list-check-2" />
-                    还有这些更新
+                    其他更新
                   </span>
                   <div className="news-more" data-scroll="">
                     {data?.more.map((m) => (

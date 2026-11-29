@@ -126,8 +126,8 @@ export function ImportExperience({
               ? '松开后在工作台打开，每张图片一个标签页'
               : '松开后导入图片库'
             : workbench
-              ? '只能打开 PNG、JPG、WEBP 图片'
-              : '只能导入 PNG、JPG、WEBP 图片和 ZIP'}
+              ? '仅支持打开 PNG、JPG、WEBP 图片'
+              : '仅支持导入 PNG、JPG、WEBP 图片和 ZIP'}
         </div>
       )}
       <div className="dock app-dock">

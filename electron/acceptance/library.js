@@ -35,8 +35,8 @@ export async function libraryChecks(env) {
   };
   const trashDetailImage = async (waitForLibrary = true) => {
     const actions = 'document.querySelector(".detail .dacts")';
-    const grouped = await e(`!!${actions}?.querySelector('[aria-label="把这一张移入回收站"]')`);
-    await h.click(grouped ? '把这一张移入回收站' : '移入回收站', actions);
+    const grouped = await e(`!!${actions}?.querySelector('[aria-label="将此图片移入回收站"]')`);
+    await h.click(grouped ? '将此图片移入回收站' : '移入回收站', actions);
     if (waitForLibrary) await settled();
   };
   const input = async (...args) => {
@@ -398,7 +398,7 @@ export async function libraryChecks(env) {
     await wait('!!document.querySelector(".libp .empty")');
     await check(
       '组合包含与排除生效',
-      'document.querySelector(".libp .empty").textContent.includes("没有符合的图片")',
+      'document.querySelector(".libp .empty").textContent.includes("没有符合条件的图片")',
       undefined,
       'once',
     );

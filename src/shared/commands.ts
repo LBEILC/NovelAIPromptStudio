@@ -1,3 +1,8 @@
+import type {
+  LibraryCacheScope,
+  LibraryInspection,
+  LibraryMaintenanceJob,
+} from './libraryMaintenance';
 import type * as Types from './types';
 import type * as IPC from './ipc';
 import type {
@@ -88,6 +93,7 @@ export interface CommandTab {
   hasChanges?: boolean;
 }
 export interface CommandSession {
+  recovery?: { readOnly: true; invalidTabs: number };
   /** Present on incremental messages. Lists every live id in display order. */
   order?: string[];
   version: number;
@@ -129,6 +135,7 @@ export interface WorkbenchCommandEvent {
   dictionaryChanged?: boolean;
 }
 export interface ProgressTopics {
+  'library.maintenance-progress': LibraryMaintenanceJob;
   'library.export-progress': { done: number; total: number };
   'backup.progress': { op: 'export' | 'restore'; done: number; total: number };
   'library:cards-progress': IPC.LibraryCardCacheProgress;
@@ -732,6 +739,24 @@ export interface CommandDefinitions {
     output: IPC.Result<Types.FolderImportResult>;
   };
   'import.cancel': { input: { id: string }; output: { ok: boolean } };
+  'library.health.inspect': { input: { depth?: 'quick' | 'full' }; output: LibraryInspection };
+  'library.cache.rebuild': {
+    input: { inspectionId: string; scopes: LibraryCacheScope[] };
+    output: { jobId: string };
+  };
+  'library.maintenance.reveal-backup': { input: { backupId: string }; output: { ok: true } };
+  'library.maintenance.status': { input: { jobId: string }; output: LibraryMaintenanceJob };
+  'library.maintenance.cancel': { input: { jobId: string }; output: LibraryMaintenanceJob };
+  'library.cards.sync': {
+    input: { view?: 'all' | 'favorites' | 'trash'; since?: string };
+    output: {
+      kind: 'full' | 'delta';
+      revision: string;
+      cards: Types.LibraryCard[];
+      order?: string[];
+      health: { invalidStructures: number; skippedCards: number; repairedCards: number };
+    };
+  };
   'library.cards': {
     input: { view?: 'all' | 'favorites' | 'trash' };
     output: Types.LibraryCard[];

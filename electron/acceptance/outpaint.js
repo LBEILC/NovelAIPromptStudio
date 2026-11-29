@@ -235,7 +235,7 @@ async function outpaintUIChecks({ h, database, generationService, call, waitJob 
     if (scenario === 'partial')
       await h.check(
         '第二块失败通知并保留第一块',
-        `document.body.textContent.includes('扩图没画完')`,
+        `document.body.textContent.includes('扩图未完成')`,
       );
     await h.screenshot(`outpaint-${scenario}`);
   }

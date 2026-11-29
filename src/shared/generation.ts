@@ -18,6 +18,7 @@ export interface OutpaintEstimate {
   ignored?: ('vibe' | 'precise' | 'base')[];
 }
 export interface GenerationSettings {
+  invalidUsageRecords?: number;
   blankModel?: 'last' | import('./params').ModelId;
   connection: 'official' | 'relay';
   officialToken: boolean;

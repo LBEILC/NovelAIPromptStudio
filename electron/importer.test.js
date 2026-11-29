@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import yazl from 'yazl';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openDatabase as openActualDatabase } from './database.js';
+import { createStealthImage } from './fixtures/stealthImage.js';
 import {
   decodeZipEntryFileName,
   generateZipEntryPreviews,
@@ -25,6 +26,8 @@ async function openDatabase(directory) {
 const temporaryDirectories = [];
 
 afterEach(() => {
+  // Release cached WebP input handles before removing the temporary files on Windows.
+  sharp.cache(false);
   for (const database of connections.splice(0)) database.close();
   for (const directory of temporaryDirectories.splice(0))
     fs.rmSync(directory, { recursive: true, force: true, maxRetries: 4, retryDelay: 50 });
@@ -60,6 +63,29 @@ function temporaryWorkspace() {
   temporaryDirectories.push(directory);
   return directory;
 }
+
+it('stores generation metadata from a WebP with a lossless alpha channel', async () => {
+  const directory = temporaryWorkspace();
+  const filePath = path.join(directory, 'diorama.WEBP');
+  await createStealthImage({
+    Comment: JSON.stringify({ prompt: 'paper bridge', uc: 'glue marks', seed: 42, steps: 24 }),
+  })
+    .webp()
+    .toFile(filePath);
+  const database = await openDatabase(path.join(directory, 'data'));
+  const result = await importLibraryFiles({
+    filePaths: [filePath],
+    assetsDirectory: path.join(directory, 'assets'),
+    database,
+  });
+  expect(result.summary).toMatchObject({ imported: 1, failed: 0 });
+  expect(database.loadLibrary()[0].metadata).toMatchObject({
+    prompt_raw: 'paper bridge',
+    negative_prompt: 'glue marks',
+    seed: '42',
+    steps: 24,
+  });
+});
 
 describe('safe ZIP import', () => {
   it('keeps only visible PNG entries during preflight', async () => {

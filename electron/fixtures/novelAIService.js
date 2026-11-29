@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { maxEnhanceResultSize } from '../imageOperations.js';
+import { estimateImageOperation, maxEnhanceResultSize } from '../imageOperations.js';
+import { estimateGeneration } from '../generation.js';
 import { estimateDirector } from '../director.js';
 import sharp from 'sharp';
 import yazl from 'yazl';
@@ -262,7 +263,9 @@ export async function startFakeNovelAI() {
       text,
       pixels.subarray(pixels.length - 12),
     ]);
-    if (state.tier < 3) state.balance -= 30;
+    const subscription = { active: state.tier > 0, tier: state.tier };
+    const estimate = body.parameters.upscaled_enhance ? estimateImageOperation : estimateGeneration;
+    state.balance -= estimate(body, subscription).anlas;
     if (req.url.endsWith('-stream')) {
       res.setHeader('Content-Type', 'text/event-stream');
       res.write(`event: intermediate\ndata: ${JSON.stringify({ step_ix: 14, samp_ix: 0 })}\n\n`);

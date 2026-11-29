@@ -23,6 +23,11 @@ export function validateBackupDatabase(file) {
   }
 }
 
+export function verifiedDatabaseSnapshot(connection, file) {
+  connection.prepare('VACUUM INTO ?').run(file);
+  validateBackupDatabase(file);
+}
+
 export function createDatabaseBackup(connection, { invalidate, ready }) {
   return {
     ready,

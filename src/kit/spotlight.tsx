@@ -59,7 +59,7 @@ export async function pointAt(spec: PointSpec) {
   if (!el) return false;
   const hit = findFeature(spec.id);
   const target = hit || el;
-  const text = hit ? spec.tip || '在这里' : spec.need!.text;
+  const text = hit ? spec.tip || '位于此处' : spec.need!.text;
   const off = document.documentElement.dataset.motion === 'off';
   target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: off ? 'auto' : 'smooth' });
   show?.({ el: target, text, key });

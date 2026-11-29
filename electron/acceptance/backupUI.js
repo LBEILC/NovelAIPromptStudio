@@ -10,7 +10,7 @@ export async function backupUIChecks({ h, mode, doubles, database, app }) {
   await h.wait(`${scope}?.textContent.includes('个文件，约')`);
   await h.check(
     '备份页显示包含图库开关和估算大小',
-    `!!${scope}?.querySelector('[role=switch][aria-label="包含图库"]') && ${scope}.textContent.includes('不包含时只有约')`,
+    `!!${scope}?.querySelector('[role=switch][aria-label="包含图库"]') && ${scope}.textContent.includes('不包含时约')`,
   );
   const file = path.join(mode.root, 'ui-backup.npsbackup');
   doubles.saves.push({ canceled: false, filePath: file });
@@ -28,7 +28,7 @@ export async function backupUIChecks({ h, mode, doubles, database, app }) {
   const pick = async () => {
     doubles.selections.push({ canceled: false, filePaths: [file] });
     await h.click('选择备份文件…', scope);
-    await h.wait(`${scope}?.textContent.includes('用这个备份替换现在的数据')`);
+    await h.wait(`${scope}?.textContent.includes('使用此备份替换当前数据')`);
   };
   const reloadBy = async (action) => {
     const loaded = once(h.window.webContents, 'did-finish-load');
@@ -41,25 +41,25 @@ export async function backupUIChecks({ h, mode, doubles, database, app }) {
     '备份卡片显示版本、图片数量且不含图库',
     `${scope}.textContent.includes(${JSON.stringify('来自 ' + app.getVersion() + ' 版')}) && ${scope}.textContent.includes('${count.toLocaleString('en-US')} 张图片') && ${scope}.textContent.includes('不含图库')`,
   );
-  await reloadBy(() => h.click('用这个备份替换现在的数据', scope));
-  await h.wait(`${scope}?.textContent.includes('撤回这次恢复')`);
+  await reloadBy(() => h.click('使用此备份替换当前数据', scope));
+  await h.wait(`${scope}?.textContent.includes('撤回本次恢复')`);
   await h.check(
     '恢复重载后停在备份页，显示恢复横幅且替换数据',
     async () =>
       !database.listCollections().some((c) => c.id === id) &&
       (await h.evaluate(
-        `${scope}.textContent.includes('已恢复') && ${scope}.textContent.includes('撤回这次恢复')`,
+        `${scope}.textContent.includes('已恢复') && ${scope}.textContent.includes('撤回本次恢复')`,
       )),
   );
   await h.screenshot('backup-restored');
-  await h.click('撤回这次恢复', scope);
+  await h.click('撤回本次恢复', scope);
   await reloadBy(() => h.click('撤回', 'document.querySelector("[role=dialog]:not(.leaving)")'));
   await h.check(
     '确认撤回后重载恢复修改数据且横幅消失',
     async () =>
       database.listCollections().some((c) => c.id === id) &&
       (await h.evaluate(
-        `!${scope}.textContent.includes('撤回这次恢复') && !${scope}.textContent.includes('已恢复')`,
+        `!${scope}.textContent.includes('撤回本次恢复') && !${scope}.textContent.includes('已恢复')`,
       )),
   );
   // Remove only a synthetic image inside this acceptance profile; preserve it for later scenes.
@@ -71,7 +71,7 @@ export async function backupUIChecks({ h, mode, doubles, database, app }) {
   await fs.unlink(image.image_path);
   try {
     await pick();
-    await reloadBy(() => h.click('用这个备份替换现在的数据', scope));
+    await reloadBy(() => h.click('使用此备份替换当前数据', scope));
     await h.click('图片库', 'document.querySelector(".tb")');
     await h.click(
       'folder-command-fixture',
@@ -87,7 +87,7 @@ export async function backupUIChecks({ h, mode, doubles, database, app }) {
     );
     await h.screenshot('backup-missing-image');
     await h.section('备份与恢复');
-    await h.click('撤回这次恢复', scope);
+    await h.click('撤回本次恢复', scope);
     await reloadBy(() => h.click('撤回', 'document.querySelector("[role=dialog]:not(.leaving)")'));
   } finally {
     await fs.writeFile(image.image_path, bytes);

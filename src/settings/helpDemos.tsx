@@ -69,7 +69,7 @@ const SCENES: Record<DemoId, () => ReactNode> = {
         {tag('smile', '微笑', 'action', 'hd-t3')}
         <Cur className="hd-cur-drag" />
       </div>
-      <span className="oba-note">按住拖到别的位置，别的块和别的节也行</span>
+      <span className="oba-note">按住并拖动到其他位置，也可拖到其他块或其他节</span>
     </div>
   ),
   // 两张图对比：按住 Ctrl 点版本栏里的两张小图，右边出现对比，拖分界线
@@ -86,7 +86,7 @@ const SCENES: Record<DemoId, () => ReactNode> = {
           </span>
         ))}
         <span className="hd-key">
-          <Kbd keys="Mod" /> 点两张
+          <Kbd keys="Mod" /> 点击两张
         </span>
         <Cur className="hd-cur-cmp" />
       </div>
@@ -115,7 +115,7 @@ const SCENES: Record<DemoId, () => ReactNode> = {
           <Icon name="crop-line" /> 先框出范围
         </span>
         <span className="oba-note">
-          <Icon name="brush-line" /> 再涂要重画的地方
+          <Icon name="brush-line" /> 再涂抹需要重绘的区域
         </span>
         <span className="btn ink sm hd-go">重绘</span>
       </div>

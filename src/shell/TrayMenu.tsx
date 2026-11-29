@@ -54,7 +54,7 @@ export function TrayMenu() {
             label: '模糊所有图片',
             icon: 'eye-off-line',
             checked: blur.mode === 'all' || blur.quickAll,
-            disabled: blur.mode === 'all' ? '设置里选了所有图片都模糊' : false,
+            disabled: blur.mode === 'all' ? '已在设置中选择模糊所有图片' : false,
             onSelect: () => void saveBlurSettings({ quickAll: !blur.quickAll }).catch(() => {}),
           },
         ] as MenuEntry[])
@@ -63,7 +63,7 @@ export function TrayMenu() {
     {
       label: '退出',
       icon: 'shut-down-line',
-      hint: running ? '会中断生成' : undefined,
+      hint: running ? '将中断生成' : undefined,
       onSelect: act('quit'),
     },
   ];

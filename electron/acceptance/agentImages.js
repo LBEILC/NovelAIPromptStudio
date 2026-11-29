@@ -85,10 +85,10 @@ export async function agentImageChecks({ h, call, directory, database }) {
   const shapes = [{ type: 'ellipse', cx: 256, cy: 256, rx: 70, ry: 90 }];
   const pendingPaint = await call('generate.inpaint', { tabId, imageId, shapes });
   await h.wait(
-    '[...document.querySelectorAll(".toast")].some(e=>e.textContent.startsWith("Agent 想重绘"))',
+    '[...document.querySelectorAll(".toast")].some(e=>e.textContent.startsWith("Agent 请求重绘"))',
   );
   const notified = await h.evaluate(
-    '[...document.querySelectorAll(".toast")].some(e=>e.textContent.startsWith("Agent 想重绘"))',
+    '[...document.querySelectorAll(".toast")].some(e=>e.textContent.startsWith("Agent 请求重绘"))',
   );
   await h.evaluate("document.querySelector('[data-trigger=queue]').click()");
   const paintRow = 'document.querySelector(\'.q-op[data-pending-op="inpaint"]\')';

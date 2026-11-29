@@ -91,7 +91,7 @@ export default function GalleryPage(
       try {
         const r = await invokeUI('work.detach-images', { workId, imageIds: shared });
         notify({
-          text: `已从这个作品里去掉 ${shared.length} 张，其他作品里还在`,
+          text: `已从此作品中移除 ${shared.length} 张，其他作品中仍保留`,
           action: {
             label: '撤销',
             onClick: () =>
@@ -271,7 +271,7 @@ export default function GalleryPage(
         ? [
             {
               label: '在工作台用作底图',
-              disabled: p.onUseAsBase ? false : '先在工作台打开一个作品',
+              disabled: p.onUseAsBase ? false : '请先在工作台打开一个作品',
               onSelect: () => p.onUseAsBase?.(menu.member),
             },
           ]
@@ -305,7 +305,7 @@ export default function GalleryPage(
       ...(multi || ids.length > 1
         ? [
             {
-              label: multi ? `导出 ${ids.length} 张…` : '导出这一组…',
+              label: multi ? `导出 ${ids.length} 张…` : '导出此组…',
               onSelect: () =>
                 multi ? exportPicked() : exp.start({ ids, label: groupLabel(menu.group) }),
             },
@@ -314,7 +314,7 @@ export default function GalleryPage(
       ...(p.activeCollection?.kind === 'manual'
         ? [
             {
-              label: '移出这个收藏集',
+              label: '移出此收藏集',
               onSelect: () =>
                 void p.onCollectionProjectsChange(p.activeCollection!.id, ids, 'remove'),
             },
@@ -325,7 +325,7 @@ export default function GalleryPage(
       ...(!multi && ids.length > 1
         ? [
             {
-              label: '把这一张移入回收站',
+              label: '将此图片移入回收站',
               danger: true,
               onSelect: () => void trashShared([menu.member.id], undefined, menu.group),
             },
@@ -356,7 +356,7 @@ export default function GalleryPage(
     !p.activeCollection;
   const emptyTitle =
     searching || filtering
-      ? '没有符合的图片'
+      ? '没有符合条件的图片'
       : trash
         ? '回收站为空'
         : p.activeCollection?.kind === 'smart'
@@ -366,22 +366,22 @@ export default function GalleryPage(
             : '暂无图片';
   const emptyText = searching
     ? filtering
-      ? '当前的搜索和筛选条件下没有图片。'
-      : `文件名和 Tag 中都不包含"${p.query}"。`
+      ? '当前的搜索和筛选条件下没有图片'
+      : `文件名和 Tag 中均不包含「${p.query}」`
     : filtering
-      ? '当前的筛选条件下没有图片。'
+      ? '当前的筛选条件下没有图片'
       : trash
-        ? '移入回收站的图片会保留在这里，直到恢复或永久删除。'
+        ? '移入回收站的图片将保留在此处，直到恢复或永久删除'
         : p.activeCollection?.kind === 'smart'
-          ? '符合规则的新图片会自动显示在这里。'
-          : '在详情栏或卡片的右键菜单中选择"加入收藏集"即可添加图片。';
+          ? '符合规则的新图片将自动显示在此处'
+          : '在详情栏或卡片的右键菜单中选择「加入收藏集」即可添加图片';
   const empty = noImages ? (
     <div className="empty" data-enter="fade">
       <EmptyMark />
-      <h3>图片库里还没有图片</h3>
+      <h3>图片库中暂无图片</h3>
       <p>
-        把图片、文件夹或 NovelAI 导出的 ZIP
-        拖到这里。软件会复制一份保存，并读出每张图的提示词和参数。
+        将图片、文件夹或 NovelAI 导出的 ZIP
+        拖到此处。本软件将保存一份副本，并读取每张图片的提示词和参数
       </p>
       <div className="acts">
         <button className="btn ink" onClick={p.onImport}>
@@ -394,7 +394,7 @@ export default function GalleryPage(
           从剪贴板导入
         </button>
       </div>
-      <span className="fine">导入不会修改或移动你原来的文件。</span>
+      <span className="fine">导入不会修改或移动原文件</span>
     </div>
   ) : (
     <div className="empty" data-enter="fade" key={`${emptyTitle}-${p.contentKey}`}>
@@ -464,7 +464,7 @@ export default function GalleryPage(
           <div key={key} className={`job ljob ${leaving ? 'leaving' : ''}`} data-enter="up">
             <div className="top">
               <span className="spin" />
-              <b>正在查看文件夹 · 已看过 {done.toLocaleString('en-US')} 张</b>
+              <b>正在扫描文件夹 · 已扫描 {done.toLocaleString('en-US')} 张</b>
               <span className="sp" />
               <button className="btn quiet sm" onClick={p.onCancelImport}>
                 取消
@@ -493,7 +493,7 @@ export default function GalleryPage(
           </div>
           <small>
             {'duplicates' in ip && ip.duplicates
-              ? `已跳过 ${ip.duplicates} 张图片库里已有的图片`
+              ? `已跳过 ${ip.duplicates} 张图片库中已有的图片`
               : '导入不会修改或移动原文件'}
           </small>
         </div>
@@ -514,7 +514,7 @@ export default function GalleryPage(
             <i style={{ width: `${c.total ? (c.completed / c.total) * 100 : 0}%` }} />
           </div>
           <small>
-            第一次打开新版本时整理一次。整理完之前，搜索和筛选的结果可能不全，可以照常使用
+            首次打开新版本或重新整理后会整理图片库，完成前搜索和筛选结果可能不完整，不影响正常使用
           </small>
         </div>
       );
@@ -572,7 +572,7 @@ export default function GalleryPage(
               className={`btn quiet sm ${aiConfigured ? '' : 'is-off'}`}
               aria-disabled={!aiConfigured || undefined}
               data-tip={
-                aiConfigured ? undefined : '根据提示词起名：请先在设置的"AI 服务"中完成配置'
+                aiConfigured ? undefined : '根据提示词起名：请先在设置的「AI 服务」中完成配置'
               }
               onClick={() => aiConfigured && setNameAI({ groups: picked, seq: Date.now() })}
             >
@@ -589,7 +589,7 @@ export default function GalleryPage(
                   p.onCollectionProjectsChange(p.activeCollection!.id, pickedIds, 'remove')
                 }
               >
-                移出这个收藏集
+                移出此收藏集
               </button>
             )}
             <button
@@ -650,7 +650,7 @@ export default function GalleryPage(
         </div>
         {p.dragState?.active && (
           <div className="dropzone" data-enter="fade">
-            {p.dragState.valid ? '松开后导入图片库' : '只能导入 PNG、JPG、WEBP 图片和 ZIP'}
+            {p.dragState.valid ? '松开后导入图片库' : '仅支持导入 PNG、JPG、WEBP 图片和 ZIP'}
           </div>
         )}
       </div>

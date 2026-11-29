@@ -439,8 +439,16 @@ async function runGenerationChecks({
   await click('确定');
   await wait('document.body.innerText.includes("改成 832×1216")');
   await h.screenshot('033-fix-paid-banner');
+  const sizeReference = await call('reference.add-precise', { tabId, path: files[1] });
   await click('改成 832×1216');
-  await wait('!document.body.innerText.includes("改成 832×1216")');
+  await h.checkSoon('改回免费尺寸后横幅只提示参考费', () =>
+    e(`(() => {
+      const banner = document.querySelector('.gen-banner');
+      return banner?.textContent.includes('基础生成免费') &&
+        banner.textContent.includes('精确参考加收') && !banner.querySelector('button');
+    })()`),
+  );
+  await call('reference.remove', { tabId, id: sizeReference.tab.project.references.precise[0].id });
   // 034: exercise final user-visible state through the actual controls.
   await e('document.querySelector(".count-n").click()');
   await input('[aria-label="张数"]', '1');
@@ -714,9 +722,9 @@ async function runGenerationChecks({
       expandedStatus.jobs.length >= recentStatus.jobs.length &&
       bulkJobs.every((job) => !expandedStatus.jobs.some((j) => j.id === job.id)),
   );
-  await check('精确参考费用包含基础价和附加费', async () => {
+  await check('Opus 用 V4.5 生成两张只收两份精确参考费', async () => {
     const price = await call('generate.estimate', { tabId: refTab, count: 2 });
-    return price.parts.precise === 10 && price.parts.base > 0 && price.parts.encode === 0;
+    return price.anlas === 10 && price.parts.precise === 10 && price.parts.base === 0;
   });
   await call('reference.remove', {
     tabId: refTab,
@@ -752,6 +760,7 @@ async function runGenerationChecks({
   await call('reference.set-image', { tabId: refTab, id: outfit, path: files[2] });
   const denied = await cli('params.set', { tabId: refTab, patch: { effort: 'Medium' } });
   const price = await call('generate.estimate', { tabId: refTab, count: 1 });
+  const balanceBeforeReferences = generationService.state.balance;
   const v5 = await sendReferences(refTab);
   const dimensions = await Promise.all(
     v5.director_reference_images.map(async (data) => {
@@ -763,6 +772,8 @@ async function runGenerationChecks({
     'Agent 添加修改和换图后 V5 按两个参考计费并发送比例桶',
     () =>
       denied.result.error?.code === 'invalid_input' &&
+      price.anlas === 10 &&
+      balanceBeforeReferences - generationService.state.balance === price.anlas &&
       price.parts.precise === 10 &&
       JSON.stringify(v5.director_reference_descriptions.map((d) => d.caption.base_caption)) ===
         '["character&style","costume"]' &&

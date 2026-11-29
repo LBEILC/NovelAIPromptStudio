@@ -85,11 +85,11 @@ export async function libraryRefinementChecks({ h, database }) {
       .loadLibrary('all')
       .filter((project) => localDateKey(new Date(project.created_at)) === today).length;
     await wait(
-      `[...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}')?.dataset.tip==='导入了 ${todayCount} 张'`,
+      `[...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}')?.dataset.tip==='导入 ${todayCount} 张'`,
     );
     await check(
       '027 反向选择对调日期，导入日显示当前范围真实数量',
-      `document.querySelector('.chip').textContent.includes('${earlier} 至 ${today}')&&!![...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}')?.querySelector('.dot')&&[...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}').dataset.tip==='导入了 ${todayCount} 张'`,
+      `document.querySelector('.chip').textContent.includes('${earlier} 至 ${today}')&&!![...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}')?.querySelector('.dot')&&[...document.querySelectorAll('.lcal-d')].find(n=>n.querySelector('span').textContent==='${Number(today.slice(8))}').dataset.tip==='导入 ${todayCount} 张'`,
     );
 
     await screenshot('027-library-calendar');

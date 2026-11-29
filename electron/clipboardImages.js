@@ -6,9 +6,10 @@ import { clipboard } from 'electron';
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const RAW_IMAGE_FORMATS = {
-  darwin: ['public.png', 'public.jpeg', 'public.webp'],
-  linux: ['image/png', 'image/jpeg', 'image/webp'],
-  win32: ['PNG', 'JFIF', 'WebP'],
+  // A WebP may be accompanied by a flattened PNG preview on the clipboard.
+  darwin: ['org.webmproject.webp', 'public.webp', 'public.png', 'public.jpeg'],
+  linux: ['image/webp', 'image/png', 'image/jpeg'],
+  win32: ['WebP', 'image/webp', 'PNG', 'JFIF'],
 };
 
 function imageExtensionFromBytes(bytes) {
@@ -109,21 +110,37 @@ export function readClipboardImageSource(temporaryDirectory) {
   return persistTemporaryImage(temporaryDirectory, png, '.png', true);
 }
 
-export function cleanupWorkbenchTemporaryImages(temporaryDirectory, referencedPaths = []) {
-  const root = path.resolve(temporaryDirectory);
-  const referenced = new Set(
-    referencedPaths.map((filePath) => path.resolve(String(filePath || ''))),
-  );
-  if (!fs.existsSync(root)) return [];
-  const removed = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const target = path.resolve(root, entry.name);
-    if (referenced.has(target) || path.dirname(target) !== root) continue;
-    fs.rmSync(target, { force: true });
-    removed.push(target);
+const pathKey = (p) =>
+  process.platform === 'linux' ? path.resolve(p) : path.resolve(p).toLowerCase();
+export function cleanupWorkbenchTemporaryImages(directory, resolvePaths = [], pending = new Set()) {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (e) {
+    if (e.code === 'ENOENT') return [];
+    throw e;
   }
-  return removed;
+  const candidates = new Map(
+    entries
+      .filter((e) => e.isFile())
+      .map((e) => {
+        const file = path.resolve(directory, e.name);
+        return [pathKey(file), file];
+      }),
+  );
+  if (!candidates.size) return [];
+  const references = typeof resolvePaths === 'function' ? resolvePaths() : resolvePaths;
+  const claimed = [];
+  for (const p of references) {
+    const key = pathKey(p);
+    candidates.delete(key);
+    if (pending.has(key)) claimed.push(key);
+  }
+  // Finish validating all snapshots before modifying files or clipboard reservations.
+  for (const key of claimed) pending.delete(key);
+  for (const key of pending) candidates.delete(key);
+  for (const file of candidates.values()) fs.rmSync(file, { force: true });
+  return [...candidates.values()];
 }
 
 // A renderer can send an older session's cleanup request between reading the
@@ -132,14 +149,13 @@ export function createWorkbenchTemporaryCleanup(temporaryDirectory) {
   const pending = new Set();
   return {
     reserve(file) {
-      pending.add(path.resolve(file));
+      pending.add(pathKey(file));
     },
     release(file) {
-      pending.delete(path.resolve(file));
+      pending.delete(pathKey(file));
     },
-    sync(referencedPaths) {
-      for (const file of referencedPaths) pending.delete(path.resolve(file));
-      return cleanupWorkbenchTemporaryImages(temporaryDirectory, [...referencedPaths, ...pending]);
+    sync(resolvePaths) {
+      return cleanupWorkbenchTemporaryImages(temporaryDirectory, resolvePaths, pending);
     },
   };
 }

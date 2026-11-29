@@ -172,8 +172,8 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
     const one = tags.length === 1 ? get(tags[0]) : undefined;
     const restore = !!one && dictionarySource(one) === 'manual';
     const ok = await ask({
-      title: one ? `${restore ? '还原' : '删除'}“${shown(one)}”？` : `删除这 ${tags.length} 项？`,
-      body: `${restore ? '将删除修改过的译文和分类。' : '软件不保存译文的历史记录。'}${one ? '此 Tag' : '这些 Tag'}再次出现时会重新查询内置词典；内置词典中没有的，需要再次“翻译并分类”才会有译文。`,
+      title: one ? `${restore ? '还原' : '删除'}「${shown(one)}」？` : `删除这 ${tags.length} 项？`,
+      body: `${restore ? '将删除修改过的译文和分类。' : '本软件不保存译文的历史记录。'}${one ? '此 Tag' : '这些 Tag'}再次出现时将重新查询内置词典；内置词典中没有的，须再次「翻译并分类」才会有译文`,
       ok: restore ? '还原' : '删除',
       danger: !restore,
     });
@@ -187,7 +187,7 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
   const retranslate = async (tags = d.selected) => {
     const ok = await ask({
       title: `用 AI 重新翻译 ${tags.length} 项？`,
-      body: `会把这 ${tags.length} 个 Tag 发给你配置的 AI 服务（${d.serviceUrl}）。返回的译文会替换现在的译文，改过的也会被替换。`,
+      body: `将把这 ${tags.length} 个 Tag 发送给你配置的 AI 服务（${d.serviceUrl}）。返回的译文将替换当前译文，修改过的译文也会被替换`,
       ok: '重新翻译',
     });
     if (ok) await run(tags);
@@ -198,11 +198,11 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
     if (r.failed.length)
       notify({
         tone: 'error',
-        text: `翻译失败：${r.failed[0].error}。已翻译 ${r.translated} 项，其余没有改动`,
+        text: `翻译失败：${r.failed[0].error}。已翻译 ${r.translated} 项，其余未改动`,
         action: { label: '重试', onClick: () => void run(r.failed.map((x) => x.tag)) },
       });
     else if (r.canceled)
-      notify({ tone: 'success', text: `已停止：翻译了 ${r.translated} 项，其余没有改动` });
+      notify({ tone: 'success', text: `已停止：已翻译 ${r.translated} 项，其余未改动` });
     else notify({ tone: 'success', text: `已重新翻译 ${r.translated} 项` });
   };
   const moreItems = (t: TagDictionaryEntry): MenuEntry[] => [
@@ -378,8 +378,8 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
         <div>
           <h1>翻译词典</h1>
           <p>
-            软件认识的 Tag
-            及其译文和分类。工作台和图片库中显示的译文都来自这里；修改只影响显示，不会改动图片中的提示词。
+            本软件收录的 Tag
+            及其译文和分类。工作台和图片库中显示的译文均来自此处；修改仅影响显示，不会改动图片中的提示词
           </p>
         </div>
       </div>
@@ -514,7 +514,7 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
               ) : d.loading ? null : q ? (
                 <div className="empty">
                   <h3>没有找到匹配的 Tag</h3>
-                  <p>Tag 和译文中都不包含“{q}”。</p>
+                  <p>Tag 和译文中均不包含「{q}”。</p>
                   <div className="acts">
                     <button className="btn" onClick={() => setF({ query: '' })}>
                       清除搜索
@@ -576,7 +576,7 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
                   <button
                     className="btn quiet sm"
                     disabled={d.busy || !d.aiReady}
-                    data-tip={!d.aiReady ? '先在“AI 服务”里配置' : undefined}
+                    data-tip={!d.aiReady ? '请先在「AI 服务」中配置' : undefined}
                     onClick={() => void retranslate()}
                   >
                     用 AI 重新翻译
@@ -607,7 +607,7 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
         items={catItems(null, async (c) => {
           const n = d.selected.length;
           if (await d.categorize(c))
-            notify({ text: `已将 ${n} 项设为“${CAT_NAME[c]}”`, tone: 'success' });
+            notify({ text: `已将 ${n} 项设为「${CAT_NAME[c]}」`, tone: 'success' });
         })}
       />
       <MenuPop

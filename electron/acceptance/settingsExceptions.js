@@ -29,10 +29,10 @@ export async function settingsExceptionChecks({ h, commandHandlers, preferences,
     commandHandlers['ai.models'] = () => ({ ok: false, error: '合成服务不提供模型' });
     await h.reload();
     await h.section('AI 服务');
-    await h.wait('document.body.innerText.includes("这台电脑的系统加密不可用")');
+    await h.wait('document.body.innerText.includes("本机的系统加密不可用")');
     await h.check(
       '安全存储不可用时说明仅本次使用',
-      'document.body.innerText.includes("关闭软件后需要重新填写")',
+      'document.body.innerText.includes("关闭本软件后须重新填写")',
     );
     await h.click('重新读取模型列表');
     await h.wait('!!document.querySelector(\'input[aria-label="模型"]\')');
@@ -53,7 +53,7 @@ export async function settingsExceptionChecks({ h, commandHandlers, preferences,
     commandHandlers['agent.install'] = () => ({ ok: false, error: '合成安装失败' });
     await h.reload();
     await h.section('Agent');
-    await h.wait('document.body.innerText.includes("命令所在的文件夹不在 PATH 里")');
+    await h.wait('document.body.innerText.includes("命令所在的文件夹不在 PATH 中")');
     await h.click('复制位置');
     await h.until(() => clipboard.readText() === path.dirname(installed.path), '命令目录复制完成');
     await h.check(

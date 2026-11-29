@@ -182,6 +182,13 @@ it('migrates legacy records on startup and preserves corrupt queues instead of s
       f.startsWith('generation-queue.broken-'),
     );
     expect(await fs.readFile(path.join(directory, broken), 'utf8')).toBe('{broken');
+    const recovered = createGenerationStorage(directory);
+    await recovered.load();
+    await recovered.write([]);
+    const assets = path.join(directory, 'generation-assets');
+    const names = await fs.readdir(assets);
+    expect(names).toHaveLength(1);
+    expect(await fs.readFile(path.join(assets, names[0]), 'utf8')).toBe(image);
     expect(log).toHaveBeenCalledOnce();
   }));
 

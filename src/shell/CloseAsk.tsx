@@ -39,8 +39,8 @@ export function CloseAsk() {
       <h3>关闭窗口</h3>
       <p>
         {busy
-          ? '最小化到托盘后生成会继续；退出会中断正在进行的生成。'
-          : '最小化到托盘后软件在后台继续运行，可以从托盘图标打开。'}
+          ? '最小化到托盘后生成将继续；退出将中断正在进行的生成'
+          : '最小化到托盘后本软件在后台继续运行，可从托盘图标打开'}
       </p>
       <div className="acts">
         <CheckRow className="lcheck ca-remember" on={remember} onChange={setRemember}>

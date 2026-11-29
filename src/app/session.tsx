@@ -4,6 +4,7 @@ import { workbenchErrorMessage } from '../lib/workbenchConnection';
 import { invokeResult, invokeUI, onProgress } from '../lib/commands';
 import { isTextEditingTarget } from '../lib/contextMenu.js';
 import { isImportActive } from '../lib/importProgress.js';
+import { reportLibraryHealth } from '../lib/libraryHealth';
 import {
   createWorkbenchTab,
   LEGACY_WORKBENCH_SESSION_KEY,
@@ -79,7 +80,7 @@ export function useSessionEffects({
                   if (!result.ok)
                     showToast(
                       result.error.code === 'conflict' || result.error.code === 'not_found'
-                        ? '提示词已经又改过，不能撤销 Agent 的这次修改'
+                        ? '提示词已再次修改，无法撤销 Agent 的此次修改'
                         : workbenchErrorMessage(result.error.message),
                       'error',
                     );
@@ -132,6 +133,9 @@ export function useSessionEffects({
       if (!result.ok) throw new Error(result.error.message);
       if (!active) return;
       workbenchConnection.hydrate(result.data);
+      // 工作台有作品读不出来时只读，避免覆盖原记录（#23）：通知一次
+      if (result.data.recovery)
+        reportLibraryHealth({ readOnlyTabs: result.data.recovery.invalidTabs });
       setWorkbenchLoading(false);
       setWorkbenchSessionReady(true);
     };
@@ -235,7 +239,7 @@ export function useSessionEffects({
       const result = await invokeUI('updates.check', {}).catch(() => null);
       if (result?.ok && result.hasUpdate)
         notificationTarget.current.notify({
-          text: `发现新版本 v${result.latestVersion}，可在“关于与更新”中查看`,
+          text: `发现新版本 v${result.latestVersion}，可在「关于与更新」中查看`,
           source: 'background',
         });
     }, 6000);

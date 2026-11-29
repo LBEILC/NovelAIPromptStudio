@@ -72,14 +72,36 @@ export function createWorkSharing(connection, versions, atomic) {
     else connection.prepare('DELETE FROM detached_images_undo WHERE token=?').run(token);
   }
   let cachedRefs;
-  const changes = connection.prepare('SELECT total_changes() AS count');
+  connection.exec(
+    'CREATE TEMP TABLE work_refs_clock(value INTEGER); INSERT INTO work_refs_clock VALUES(0)',
+  );
+  for (const [table, fields] of [
+    ['projects', 'id,image_path,deleted_at'],
+    ['works', 'id,origin_json'],
+    ['saved_works', 'work_id'],
+    ['removed_originals', 'work_id'],
+    ['work_versions', 'id,work_id,number'],
+    ['version_images', 'project_id,version_id'],
+    ['deleted_versions', 'version_id'],
+  ]) {
+    for (const event of ['INSERT', 'UPDATE', 'DELETE'])
+      connection.exec(
+        `CREATE TEMP TRIGGER refs_${table}_${event} AFTER ${event === 'UPDATE' ? 'UPDATE OF ' + fields : event} ON main.${table} BEGIN UPDATE work_refs_clock SET value=value+1; END`,
+      );
+  }
+  const changes = connection.prepare('SELECT value AS count FROM work_refs_clock');
   const dataVersion = connection.prepare('PRAGMA data_version');
   function workRefs(imageId) {
     const displayNames = resolveNames();
     // Both same-connection writes and external writers invalidate ownership.
-    // Never cache an uncommitted view: a rollback does not reset total_changes.
-    const stamp = `${changes.get().count}:${dataVersion.get().data_version}:${JSON.stringify([...displayNames])}`;
-    if (!connection.isTransaction && cachedRefs?.stamp === stamp)
+    // Triggers track only ownership inputs and roll back with the write.
+    const stamp = `${changes.get().count}:${dataVersion.get().data_version}`;
+    if (
+      !connection.isTransaction &&
+      cachedRefs?.stamp === stamp &&
+      cachedRefs.names.size === displayNames.size &&
+      [...displayNames].every(([id, name]) => cachedRefs.names.get(id) === name)
+    )
       return imageId === undefined
         ? cachedRefs.result
         : new Map([[imageId, cachedRefs.result.get(imageId) || []]]);
@@ -126,12 +148,12 @@ export function createWorkSharing(connection, versions, atomic) {
     }
     const works = connection
       .prepare(
-        `SELECT w.*, r.work_id AS removed FROM works w
+        `SELECT w.id,json_extract(w.origin_json,'$.id') AS imageId,json_extract(w.origin_json,'$.image_path') AS imagePath,json_extract(w.origin_json,'$.blank') AS blank,json_extract(w.origin_json,'$.name') AS name,r.work_id AS removed FROM works w
       JOIN saved_works s ON s.work_id=w.id LEFT JOIN removed_originals r ON r.work_id=w.id`,
       )
       .all();
     if (!works.length) {
-      if (!connection.isTransaction) cachedRefs = { stamp, result };
+      if (!connection.isTransaction) cachedRefs = { stamp, result, names: new Map(displayNames) };
       return result;
     }
     const images = connection.prepare('SELECT id,image_path,deleted_at FROM projects').all();
@@ -140,7 +162,7 @@ export function createWorkSharing(connection, versions, atomic) {
     for (const p of images) if (!byPath.has(p.image_path)) byPath.set(p.image_path, p);
     const names = new Map();
     for (const w of works) {
-      const origin = JSON.parse(w.origin_json);
+      const origin = { id: w.imageId, image_path: w.imagePath, blank: w.blank, name: w.name };
       names.set(w.id, displayNames.get(w.id) || origin.name || '');
       const image =
         byId.get(origin.id) || (origin.image_path ? byPath.get(origin.image_path) : undefined);
@@ -165,7 +187,7 @@ export function createWorkSharing(connection, versions, atomic) {
           workName: names.get(row.work_id),
         });
     }
-    if (!connection.isTransaction) cachedRefs = { stamp, result };
+    if (!connection.isTransaction) cachedRefs = { stamp, result, names: new Map(displayNames) };
     return result;
   }
   return {

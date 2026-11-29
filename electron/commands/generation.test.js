@@ -1,5 +1,5 @@
 import '../fixtures/databaseTestBudget.js';
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -97,6 +97,10 @@ it('runs generation through the command boundary with agent confirmation and ver
     return r.data;
   };
   try {
+    const loadCards = vi.spyOn(database, 'loadLibraryCards');
+    expect(await call('trash.detached', {}, 'ui')).toEqual({ items: [] });
+    expect(loadCards).not.toHaveBeenCalled();
+    loadCards.mockRestore();
     await expect(call('account.save', { token: 'wrong' }, 'ui')).rejects.toThrow('保存失败');
     expect(preferences.generationSettings().hasToken).toBe(false);
     await call('account.save', { token: 'acceptance-token' }, 'ui');

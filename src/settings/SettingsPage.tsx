@@ -54,7 +54,11 @@ export default function SettingsPage(props: {
         return <Appearance />;
       case 'storage':
         return (
-          <Storage onLibraryChange={props.onLibraryChange} onEmptyTrash={props.onEmptyTrash} />
+          <Storage
+            onLibraryChange={props.onLibraryChange}
+            onEmptyTrash={props.onEmptyTrash}
+            onRestore={() => setSec('backup')}
+          />
         );
       case 'novelai':
         return <Account onSaved={props.onAccountSaved} />;

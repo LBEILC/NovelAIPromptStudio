@@ -41,7 +41,7 @@ function Quota({
   return (
     <Row
       title="剩余额度"
-      help={failed ? '额度获取失败，不影响使用' : undefined}
+      help={failed ? '获取额度失败，不影响使用' : undefined}
       className="cg-quota-row"
     >
       <div className="cg-quota">
@@ -118,7 +118,7 @@ export function ChatGPTAccount({
     if (!a.signedIn || a.introShown) return;
     void ask({
       title: '已登录 ChatGPT',
-      body: '起名、翻译和整理提示词会发给 ChatGPT，用你登录的账号和套餐额度，不另外收费。可以在 ChatGPT 的“设置 → 用量”里查看和限制这个软件的用量。',
+      body: '起名、翻译和整理提示词将发送给 ChatGPT，使用你所登录账号的套餐额度，不另外收费。可在 ChatGPT 的「设置 → 用量」中查看和限制本软件的用量',
       ok: '知道了',
       single: true,
     }).then(() => void save({ introShown: true }));
@@ -135,9 +135,9 @@ export function ChatGPTAccount({
           code,
           text:
             code === 'not_eligible'
-              ? 'ChatGPT 免费账号不能使用套餐额度。升级到 Plus 或 Pro 后再登录，或者改用 API Key。'
+              ? 'ChatGPT 免费账号无法使用套餐额度，请升级到 Plus 或 Pro 后重新登录，或改用 API Key'
               : code === 'denied'
-                ? '没有授权，未登录。'
+                ? '未授权，登录已取消'
                 : `登录失败：${errorText(e)}`,
         });
     } finally {
@@ -150,8 +150,8 @@ export function ChatGPTAccount({
       onSettings(r);
       notify({
         text: r.remoteRevoked
-          ? '已退出 ChatGPT。要彻底断开，请在 ChatGPT 的设置里移除 NovelAI Prompt Studio。'
-          : '已退出 ChatGPT，这台电脑上的登录信息已清除；ChatGPT 那边暂时没有确认，可以在 ChatGPT 的设置里移除 NovelAI Prompt Studio。',
+          ? '已退出 ChatGPT。如需彻底断开，请在 ChatGPT 的设置中移除 NovelAI Prompt Studio'
+          : '已退出 ChatGPT，本机的登录信息已清除；ChatGPT 暂未确认，可在 ChatGPT 的设置中移除 NovelAI Prompt Studio',
       });
     } catch (e) {
       notify({ text: `退出失败：${errorText(e)}`, tone: 'error' });
@@ -167,7 +167,7 @@ export function ChatGPTAccount({
       const quota = await invokeUI('ai.chatgpt.quota', {});
       onSettings({ ...settings, chatgpt: { ...a, quota } });
     } catch (e) {
-      notify({ text: `额度获取失败：${errorText(e)}`, tone: 'error' });
+      notify({ text: `获取额度失败：${errorText(e)}`, tone: 'error' });
     } finally {
       setQuotaBusy(false);
     }
@@ -178,9 +178,9 @@ export function ChatGPTAccount({
         title: '改用 Codex 的方式登录？',
         body: (
           <span className="dlg-points">
-            <span>可能不符合 OpenAI 的使用条款，账号受到的影响由你自行承担。</span>
-            <span>用量会算在 Codex 名下，你在 ChatGPT 设置里给这个软件设的上限管不到它。</span>
-            <span>Codex 更新后可能随时失效，到时请改回默认方式。</span>
+            <span>可能不符合 OpenAI 的使用条款，对账号造成的影响由你自行承担</span>
+            <span>用量将计入 Codex，你在 ChatGPT 设置中为本软件设置的上限对其无效</span>
+            <span>Codex 更新后可能随时失效，届时请改回默认方式</span>
           </span>
         ),
         ok: '仍然改用',
@@ -197,13 +197,13 @@ export function ChatGPTAccount({
       {!settings.encryptionAvailable && settings.secretStore !== 'denied' && (
         <div className="banner warn set-banner">
           <Icon name="alert-line" />
-          <span>这台电脑的系统加密不可用，无法保存登录信息。系统加密恢复后再登录。</span>
+          <span>本机的系统加密不可用，无法保存登录信息，请在系统加密恢复后再登录</span>
         </div>
       )}
       {settings.secretStore === 'unreadable' && a.readable === false && (
         <div className="banner danger set-banner" data-enter="fade">
           <Icon name="error-warning-line" />
-          <span>已保存的 ChatGPT 登录信息无法读取，请重新登录。</span>
+          <span>无法读取已保存的 ChatGPT 登录信息，请重新登录</span>
         </div>
       )}
       {a.signedIn && a.limited && (
@@ -248,7 +248,7 @@ export function ChatGPTAccount({
                 退出登录
               </button>
             </Row>
-            <Row title="模型" help={models.length ? undefined : '正在读取这个账号能用的模型…'}>
+            <Row title="模型" help={models.length ? undefined : '正在读取该账号可用的模型…'}>
               <Dropdown
                 label="ChatGPT 模型"
                 className="set-dd-model"
@@ -275,7 +275,7 @@ export function ChatGPTAccount({
         ) : (
           <Col
             title="ChatGPT 账号"
-            help="登录后，起名、翻译和整理提示词用你的 ChatGPT 套餐额度（Plus 或 Pro），不用另外配置 API Key、另外付费。"
+            help="登录后，起名、翻译和整理提示词使用你的 ChatGPT 套餐额度（Plus 或 Pro），无须另外配置 API Key 或付费"
           >
             <div className="row">
               <button
@@ -284,7 +284,7 @@ export function ChatGPTAccount({
                 onClick={() => void signIn()}
               >
                 <Icon name={signing ? 'loader-4-line' : 'openai-fill'} />
-                {signing ? '等待在浏览器里完成登录…' : '登录 ChatGPT'}
+                {signing ? '请在浏览器中完成登录…' : '登录 ChatGPT'}
               </button>
               {signing && (
                 <button
@@ -300,7 +300,7 @@ export function ChatGPTAccount({
       </Swap>
       <Row
         title="用 Codex 的方式登录（非官方）"
-        help="可以看到剩余额度。软件会以 Codex CLI 的方式登录，不是 OpenAI 给其他软件开放的方式。"
+        help="可查看剩余额度。本软件将以 Codex CLI 的方式登录，并非 OpenAI 向其他软件开放的方式"
         style={{ borderBottom: 0 }}
       >
         <Switch label="用 Codex 的方式登录" on={codex} onChange={(v) => void toggleCodex(v)} />

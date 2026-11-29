@@ -70,7 +70,7 @@ export function BatchNamePop({
       <span className="help">
         {count > 1
           ? `按当前顺序编号：${numberedImageNames(nm, count).slice(0, 2).join('、')}……`
-          : '只有一张，不加编号'}
+          : '仅一张，不添加编号'}
       </span>
     </Pop>
   );

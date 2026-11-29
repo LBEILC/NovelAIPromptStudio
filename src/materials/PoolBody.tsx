@@ -78,8 +78,8 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
           />
         </label>
         <span className="help">
-          一行一条，空行不算。
-          {entries.some((e) => e.chance !== 1) ? '保存后每条的抽中概率都回到一样。' : ''}
+          每行一条，空行不计入
+          {entries.some((e) => e.chance !== 1) ? '保存后每条的抽中概率将恢复为相同' : ''}
         </span>
         <div className="mat-acts">
           <span className="help key-hint">
@@ -108,7 +108,7 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
           {entries.length > 0 && (
             <span
               className="label pool-chance-h"
-              data-tip="数字越大越容易抽到；默认每条都是 1，抽中的机会一样"
+              data-tip="数值越大越容易抽中；默认每条均为 1，抽中概率相同"
             >
               抽中概率
             </span>
@@ -168,7 +168,7 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
             </span>
             <button
               className="btn quiet sm icon"
-              aria-label="删除这一条"
+              aria-label="删除此条"
               onClick={() =>
                 void run(invokeUI('material.pool.entry.delete', { id: m.id, entryId: e.id }))
               }
@@ -180,8 +180,8 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
         <label className="field sm pool-add">
           <Icon name="add-line" />
           <input
-            aria-label="加一条"
-            placeholder="加一条，回车加入；粘贴多行时一行一条"
+            aria-label="添加一条"
+            placeholder="输入后按回车添加；粘贴多行时每行一条"
             value={adding}
             spellCheck={false}
             onChange={(e) => setAdding(e.target.value)}
@@ -208,7 +208,8 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
       </div>
       <div className="mat-acts">
         <span className="help">
-          提示词里写 <code className="mono">__{m.name}__</code>，或在工作台块之间点“随机块”
+          在提示词中输入 <code className="mono">__{m.name}__</code>
+          ，或在工作台的块之间点击「随机块」
         </span>
         <span className="sp" />
         <button className="btn sm" onClick={() => setBulk(entries.map((e) => e.text).join('\n'))}>

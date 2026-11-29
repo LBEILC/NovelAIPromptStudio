@@ -84,7 +84,7 @@ export function FolderImport({
       f.newCount && `新图 ${n(f.newCount)}`,
       f.existingCount && `已在图片库 ${n(f.existingCount)}`,
       f.trashedCount && `从回收站移回 ${n(f.trashedCount)}`,
-      f.repeatCount && `和别的文件夹相同 ${n(f.repeatCount)}`,
+      f.repeatCount && `与其他文件夹相同 ${n(f.repeatCount)}`,
       f.noMetadataCount && `没有生成信息 ${n(f.noMetadataCount)}`,
     ].filter(Boolean);
   return (
@@ -101,7 +101,7 @@ export function FolderImport({
         {n(folders.filter((f) => f.imageCount).length)} 个文件夹
       </p>
       <div className="row zbar">
-        <span className="help">每个装着图片的文件夹建一个收藏集；已有同名收藏集的并进去</span>
+        <span className="help">为每个包含图片的文件夹创建一个收藏集；已有同名收藏集时并入其中</span>
         <span className="sp" />
         <button className="btn quiet sm" disabled={!off.size} onClick={() => setOff(new Set())}>
           全选
@@ -139,7 +139,7 @@ export function FolderImport({
                   <span
                     className={`fcol ${c.existingId ? 'merge' : ''}`}
                     data-tip={
-                      c.existingId ? `并进已有的收藏集「${c.name}」` : `新建收藏集「${c.name}」`
+                      c.existingId ? `并入已有的收藏集「${c.name}」` : `新建收藏集「${c.name}」`
                     }
                   >
                     <Icon name={c.existingId ? 'git-merge-line' : 'add-line'} />
@@ -154,39 +154,41 @@ export function FolderImport({
       <div className="fsum">
         {noMeta > 0 && (
           <CheckRow on={skip} onChange={setSkip}>
-            跳过没有生成信息的图（{n(noMeta)} 张）
+            跳过没有生成信息的图片（{n(noMeta)} 张）
           </CheckRow>
         )}
         <ul>
           <li>
-            新存进图片库 {n(fresh)} 张，占 {bytes(need)}
+            新保存到图片库 {n(fresh)} 张，占用 {bytes(need)}
             <span className={full ? 'danger' : 'muted'}>
               {' '}
               · 磁盘剩余 {bytes(s?.freeBytes || 0)}
-              {full ? '，空间不够' : ''}
+              {full ? '，空间不足' : ''}
             </span>
           </li>
           {known > 0 && (
             <li>
-              {n(known)} 张已经在图片库里，不再存，只加进收藏集
+              {n(known)} 张已在图片库中，不重复保存，仅加入收藏集
               {trashed > 0 ? `；其中 ${n(trashed)} 张从回收站移回` : ''}
             </li>
           )}
-          {repeat > 0 && <li>{n(repeat)} 张在几个文件夹里都有，只存一份，同时进这几个收藏集</li>}
+          {repeat > 0 && (
+            <li>{n(repeat)} 张在多个文件夹中重复，仅保存一份，并同时加入这些收藏集</li>
+          )}
           {picked.length > 0 && (
             <li>
               新建 {created.size} 个收藏集
-              {merged.size ? `，并进 ${merged.size} 个已有的收藏集` : ''}
+              {merged.size ? `，并入 ${merged.size} 个已有的收藏集` : ''}
             </li>
           )}
           {!!s?.zipCount && (
             <li className="muted">
-              {s.zipCount} 个 ZIP 不会导入，需要的话用"选择图片或 ZIP"单独导入
+              {s.zipCount} 个 ZIP 不会导入，如需导入请使用「选择图片或 ZIP」
             </li>
           )}
         </ul>
         <small className="help">
-          复制进图片库，不会修改或移动原文件。导入在后台进行，可以随时取消。
+          图片将复制到图片库，不会修改或移动原文件。导入在后台进行，可随时取消
         </small>
       </div>
       <div className="acts">
@@ -196,7 +198,7 @@ export function FolderImport({
         <button
           className="btn ink"
           disabled={!total || full}
-          data-tip={full ? '磁盘空间不够' : !total ? '没有选中要导入的图' : undefined}
+          data-tip={full ? '磁盘空间不足' : !total ? '请选择要导入的图片' : undefined}
           onClick={go}
         >
           导入 {n(total)} 张

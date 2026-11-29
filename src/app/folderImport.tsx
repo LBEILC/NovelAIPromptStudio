@@ -60,7 +60,7 @@ export function useFolderImport({
         if (!('ok' in r)) return;
         if (!r.ok) throw new Error(r.error);
         if (!r.folders.some((f) => f.imageCount)) {
-          notify({ text: '这个文件夹里没有 PNG、JPG、WEBP 图片' });
+          notify({ text: '此文件夹中没有 PNG、JPG、WEBP 图片' });
           void invokeUI('import.cancel', { id: r.sessionId });
           return;
         }
@@ -99,10 +99,10 @@ export function useFolderImport({
         notify({
           tone: r.errors.length && !into ? 'error' : 'success',
           text: [
-            r.canceled ? `已取消，取消前导入了 ${into} 张` : `已导入 ${into} 张`,
-            cols ? `放进 ${cols} 个收藏集` : '',
+            r.canceled ? `已取消，取消前已导入 ${into} 张` : `已导入 ${into} 张`,
+            cols ? `加入 ${cols} 个收藏集` : '',
             r.restored ? `${r.restored} 张从回收站移回` : '',
-            r.errors.length ? `${r.errors.length} 张读不了` : '',
+            r.errors.length ? `${r.errors.length} 张无法读取` : '',
           ]
             .filter(Boolean)
             .join('，'),

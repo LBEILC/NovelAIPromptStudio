@@ -54,7 +54,7 @@ export function CollectPop({
       label="加入收藏集"
       deps={[manual.length]}
     >
-      <h6>{ids.length > 1 ? `把 ${ids.length} 张加入收藏集` : '加入收藏集'}</h6>
+      <h6>{ids.length > 1 ? `将 ${ids.length} 张加入收藏集` : '加入收藏集'}</h6>
       <div className="lpicklist">
         {manual.map((c) => {
           const k = ids.filter((id) => c.member_ids.includes(id)).length;
@@ -106,9 +106,7 @@ export function CollectPop({
           新建并加入
         </button>
       </span>
-      <span className="help">
-        一张图片可以加入多个收藏集。智能收藏集按规则自动收录，无法手动加入。
-      </span>
+      <span className="help">一张图片可加入多个收藏集。智能收藏集按规则自动收录，无法手动加入</span>
     </Pop>
   );
 }

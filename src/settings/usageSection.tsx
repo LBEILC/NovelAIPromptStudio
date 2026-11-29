@@ -109,7 +109,7 @@ export function Usage() {
           <Seg label="统计范围" items={RANGE} value={range} onChange={setRange} />
           <span className="help">
             {relay
-              ? `只统计${relayName}；额度和它网站上显示的数字一样，查不到扣费的只记张数`
+              ? `仅统计${relayName}；额度与其网站上的显示一致，无法查询扣费的仅记录张数`
               : '按每次请求前后的余额统计'}
           </span>
         </div>
@@ -132,7 +132,7 @@ export function Usage() {
             </div>
           </div>
         ) : (
-          sum && <p className="help">{RANGE.find((r) => r[0] === range)![1]}还没有生成过。</p>
+          sum && <p className="help">{RANGE.find((r) => r[0] === range)![1]}暂无生成记录</p>
         )}
         {items.length > 0 && (
           <div className="usage-days">
@@ -152,9 +152,9 @@ export function Usage() {
           </div>
         )}
         <small className="help">
-          从 1.8.6 开始统计，只记在这台电脑上，不上传；以前的生成没有记录。
-          {relay ? '中转站从 1.9.12 开始按每一家分开统计和记额度。' : ''}
-          {estimated ? '带 * 的含估算：那几次没查到请求前后的余额，按价格估算。' : ''}
+          从 1.8.6 开始统计，仅记录在本机，不会上传；此前的生成没有记录
+          {relay ? '中转站从 1.9.12 开始按每一家分别统计次数和额度' : ''}
+          {estimated ? '带 * 的数值含估算：部分请求未能查询前后余额，按价格估算' : ''}
         </small>
       </div>
     </>

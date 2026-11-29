@@ -51,6 +51,12 @@ it(
           .map((item) => item.id)
           .sort(),
       ).toEqual(['image-0', 'image-1', 'image-2']);
+      // Legacy writes leave durable dirty markers until the first card read.
+      expect((await api.loadLibraryCards()).map((card) => card.id).sort()).toEqual([
+        'image-0',
+        'image-1',
+        'image-2',
+      ]);
       api.close();
       const raw = new DatabaseSync(path.join(directory, 'studio.sqlite'));
       try {
@@ -83,6 +89,7 @@ it(
                     ![
                       'generation_versions_v1',
                       'materials_v1',
+                      'library_cards_version',
                       'work_originals_v1',
                       'saved_works_v1',
                     ].includes(row.key),

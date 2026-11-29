@@ -1,4 +1,5 @@
 // @ts-check
+import { validStructure, recordObject } from '../recordShape.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -43,37 +44,82 @@ export async function openCommandSession(directory, readSource) {
   const databaseFile = path.join(directory, 'workbench.sqlite');
   /** @type {DatabaseSync|undefined} */
   let writer;
-  const db = new DatabaseSync(databaseFile);
+  let db;
+  let recoveryRequired = false;
+  let invalidTabs = 0;
   let hasIndex = false;
   try {
+    db = new DatabaseSync(databaseFile);
     db.exec(
       'CREATE TABLE IF NOT EXISTS tabs(id TEXT PRIMARY KEY, data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS session(id INTEGER PRIMARY KEY, data TEXT NOT NULL)',
     );
     const row = db.prepare('SELECT data FROM session WHERE id=1').get();
-    if (row) {
+    if (row || db.prepare('SELECT 1 FROM tabs LIMIT 1').get()) {
       hasIndex = true;
-      const index = JSON.parse(String(row.data));
-      const tabs = new Map(
-        db
-          .prepare('SELECT id,data FROM tabs')
-          .all()
-          .map((r) => [r.id, JSON.parse(String(r.data))]),
-      );
+      let index;
+      try {
+        index = JSON.parse(String(row?.data));
+        if (
+          !Array.isArray(index.order) ||
+          !Number.isSafeInteger(index.revision) ||
+          index.order.some((/** @type {unknown} */ id) => typeof id !== 'string') ||
+          new Set(index.order).size !== index.order.length
+        )
+          throw Error();
+      } catch {
+        recoveryRequired = true;
+        index = undefined;
+      }
+      /** @type {Map<string, Tab>} */
+      const tabs = new Map();
+      const damaged = new Set();
+      for (const r of db.prepare('SELECT id,data FROM tabs ORDER BY rowid').iterate()) {
+        try {
+          const tab = JSON.parse(String(r.data));
+          if (
+            tab?.id !== r.id ||
+            !recordObject(tab.source) ||
+            !['file', 'clipboard', 'library'].includes(tab.source.type) ||
+            (tab.source.path != null && typeof tab.source.path !== 'string') ||
+            [tab.project, tab.originalProject].some(
+              (p) =>
+                p != null &&
+                (!recordObject(p) ||
+                  !Array.isArray(p.tags) ||
+                  (p.prompt_structure != null && !validStructure(p.prompt_structure))),
+            )
+          )
+            throw Error();
+          tabs.set(tab.id, tab);
+        } catch {
+          damaged.add(r.id);
+          invalidTabs++;
+          recoveryRequired = true;
+        }
+      }
+      const order = index?.order || [...tabs.keys()];
+      const healthy = order.flatMap((/** @type {string} */ id) => {
+        const tab = tabs.get(id);
+        if (tab) return [tab];
+        if (!damaged.has(id)) invalidTabs++;
+        recoveryRequired = true;
+        return [];
+      });
       state = {
-        revision: index.revision,
-        migrated: index.migrated,
+        revision: index?.revision ?? 0,
+        migrated: recoveryRequired || index?.migrated === true,
         session: {
           version: 2,
-          activeTabId: index.activeTabId,
-          tabs: index.order.map((/** @type {string} */ id) => {
-            if (!tabs.has(id)) throw Error('保存的工作台格式无法读取');
-            return tabs.get(id);
-          }),
+          tabs: healthy,
+          activeTabId: tabs.has(index?.activeTabId) ? index.activeTabId : healthy[0]?.id || '',
         },
       };
     }
+  } catch {
+    hasIndex = true;
+    recoveryRequired = true;
   } finally {
-    db.close();
+    db?.close();
   }
   if (!hasIndex) {
     let raw;
@@ -83,13 +129,20 @@ export async function openCommandSession(directory, readSource) {
       if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
     }
     if (raw) {
-      const saved = JSON.parse(raw);
-      if (saved.version !== 3 || !Array.isArray(saved.session?.tabs))
-        throw Error('保存的工作台格式无法读取');
-      await atomicWrite(path.join(directory, 'workbench-v3-migration-backup.json'), saved);
-      await publish(saved);
+      let saved;
+      try {
+        saved = JSON.parse(raw);
+      } catch {
+        recoveryRequired = true;
+      }
+      if (saved?.version !== 3 || !Array.isArray(saved.session?.tabs)) recoveryRequired = true;
+      if (!recoveryRequired) {
+        await atomicWrite(path.join(directory, 'workbench-v3-migration-backup.json'), saved);
+        await publish(saved);
+      }
     }
   }
+  if (recoveryRequired) state.session.recovery = { readOnly: true, invalidTabs };
   let tail = Promise.resolve();
   /** @template T @param {() => Promise<T>} action @returns {Promise<T>} */
   function exclusive(action) {
@@ -102,6 +155,7 @@ export async function openCommandSession(directory, readSource) {
   }
   /** @param {SavedState} next */
   async function publish(next) {
+    if (recoveryRequired) throw new CommandError('conflict', '工作台包含损坏记录，已只读保留草稿');
     if (new Set(next.session.tabs.map((t) => t.id)).size !== next.session.tabs.length)
       throw new Error('工作台包含重复的标签页 ID');
     const previous = new Map(state.session.tabs.map((t) => [t.id, t]));
@@ -139,9 +193,10 @@ export async function openCommandSession(directory, readSource) {
     }
   }
   return {
+    recoveryRequired,
     exclusive,
     connectWriter() {
-      if (writer) return;
+      if (writer || recoveryRequired) return;
       const connection = new DatabaseSync(databaseFile);
       try {
         connection.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL');
@@ -190,7 +245,7 @@ export async function openCommandSession(directory, readSource) {
     },
     /** @param {{legacyV1?:string,legacyV2?:string}} input */
     async migrate(input, snapshotOnly = false) {
-      if (state.migrated || state.session.tabs.length) {
+      if (recoveryRequired || state.migrated || state.session.tabs.length) {
         const tabs = await Promise.all(
           state.session.tabs.map(async (tab) => {
             if (!tab.source.path) return tab;
