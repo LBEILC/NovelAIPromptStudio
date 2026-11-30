@@ -69,7 +69,7 @@ export function PromptTabs({
         {item(
           'params',
           '参数',
-          mod ? <span className="pt-dot" data-enter="fade" data-tip="有改过的参数" /> : null,
+          mod ? <span className="pt-dot" data-enter="fade" data-tip="有已修改的参数" /> : null,
         )}
         {item('refs', '参考', refs ? <span className="pt-n mono">{refs}</span> : null)}
       </span>
@@ -134,7 +134,7 @@ export function useEdit(tab: CommandTab, before?: () => Promise<void>) {
       notes.length &&
       notify({
         text: patch.model
-          ? `已换成 ${modelName(patch.model)}：${notes.join('；')}`
+          ? `已切换到 ${modelName(patch.model)}：${notes.join('；')}`
           : notes.join('；'),
       });
     try {
@@ -154,9 +154,9 @@ export function useEdit(tab: CommandTab, before?: () => Promise<void>) {
       const missing = vibes && precise ? 'Vibe 和精确参考' : vibes ? 'Vibe' : '精确参考';
       if (
         !(await ask({
-          title: `换成 ${modelName(patch.model)}？`,
-          body: `${modelName(patch.model)} 没有${missing}，这一版会去掉现在的 ${lost || `${refCount(tab.project)} 个参考图`}。`,
-          ok: '换模型',
+          title: `切换到 ${modelName(patch.model)}？`,
+          body: `${modelName(patch.model)} 不支持${missing}，此版本将移除当前的 ${lost || `${refCount(tab.project)} 个参考图`}`,
+          ok: '更换模型',
         }))
       )
         return;

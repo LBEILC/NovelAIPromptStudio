@@ -74,7 +74,7 @@ export function usePromptState(p: EditorProps) {
   projectRef.current = p.project;
   const update = (project: ImageProject) => {
     if (tidy.active) {
-      notify({ text: '先接受或放弃 AI 提案' });
+      notify({ text: '请先接受或放弃 AI 提案' });
       return false;
     }
     p.onUpdateProject(project);
@@ -91,7 +91,7 @@ export function usePromptState(p: EditorProps) {
           e instanceof RangeError
             ? e.message.includes('混合')
               ? e.message
-              : '这个 Tag 的写法不规范，请切换为文本编辑修改。'
+              : '该 Tag 写法不规范，请切换为文本编辑修改'
             : String(e),
         tone: 'error',
       });
@@ -195,7 +195,7 @@ export function usePromptState(p: EditorProps) {
     : selected.length
       ? `复制所选 · ${copyContext.count}`
       : filtered
-        ? `复制可见的 · ${copyContext.count}`
+        ? `复制可见项 · ${copyContext.count}`
         : '复制提示词';
   const copy = (text: string, label = '') => p.onCopyText(text, 0, false, 0, label);
   const copyMain = () =>
@@ -234,7 +234,7 @@ export function usePromptState(p: EditorProps) {
     ...(mixedSelection
       ? [
           {
-            label: `复制其中的负面 · ${copyContext.ignored}`,
+            label: `仅复制负面 · ${copyContext.ignored}`,
             onSelect: () =>
               copy(
                 copyVisiblePromptDocument(doc, {
@@ -254,7 +254,7 @@ export function usePromptState(p: EditorProps) {
     },
     'sep',
     {
-      label: '只复制基础提示词',
+      label: '仅复制基础提示词',
       onSelect: () => copy(copyPromptDocumentScope(doc, doc.scopes[0].scope.key), '基础提示词'),
     },
   ];
@@ -382,7 +382,7 @@ export function usePromptState(p: EditorProps) {
         : [
             {
               label: '复制译文',
-              disabled: e.tag.translation ? false : '没有译文',
+              disabled: e.tag.translation ? false : '暂无译文',
               onSelect: () => p.onCopyText(e.tag.translation, 1, false),
             },
           ]),
@@ -398,7 +398,7 @@ export function usePromptState(p: EditorProps) {
         })),
       },
       ...(e.tag.syntax_issue === 'unclosed_weight' && targets.length === 1
-        ? [{ label: '补上结束的 ::', onSelect: () => closeWeight(e) }]
+        ? [{ label: '补全结束符 ::', onSelect: () => closeWeight(e) }]
         : []),
       'sep',
       {
@@ -724,13 +724,13 @@ export function usePromptState(p: EditorProps) {
     if (!targets.length) return [];
     return [
       {
-        label: '去掉重复的',
+        label: '移除重复项',
         hint: String(targets.length),
         onSelect: () =>
           removeWithUndo(
             targets.map((e) => e.key),
             () => deleteTags(doc, targets),
-            `已去掉 ${targets.length} 个重复的 Tag`,
+            `已移除 ${targets.length} 个重复 Tag`,
           ),
       },
     ];
@@ -749,7 +749,7 @@ export function usePromptState(p: EditorProps) {
             },
             {
               label: '存为常用块…',
-              disabled: tags.length ? false : '还没有负面 Tag',
+              disabled: tags.length ? false : '暂无负面 Tag',
               onSelect: () =>
                 setSaveBlock({
                   si,
@@ -779,7 +779,7 @@ export function usePromptState(p: EditorProps) {
     return [
       { label: '重命名', onSelect: () => setRenaming({ id: c.id, name: c.label }) },
       {
-        label: '复制这个角色',
+        label: '复制角色',
         onSelect: () => p.onCopyText(copyPromptDocumentScope(doc, scope.key), 0, false, 0, c.label),
       },
       ...dupItems(si),
@@ -810,7 +810,7 @@ export function usePromptState(p: EditorProps) {
           const before = projectRef.current;
           if (update(removePromptCharacter(p.project, c.id)))
             notify({
-              text: `已删除“${c.label}”`,
+              text: `已删除「${c.label}」`,
               action: { label: '撤销', onClick: () => p.onUpdateProject(before) },
             });
         },

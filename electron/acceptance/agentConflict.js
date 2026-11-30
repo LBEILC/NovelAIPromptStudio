@@ -32,7 +32,7 @@ export async function agentConflictChecks({ h, call, files }) {
   );
   await h.check(
     '冲突后用户提示词覆盖并显示保留修改通知',
-    `window.conflictNotices.some(text => text.includes('Agent 同时改了这个标签页，已保留你的修改'))`,
+    `window.conflictNotices.some(text => text.includes('Agent 同时修改了此标签页，已保留你的修改'))`,
   );
   await h.evaluate(
     `document.querySelector('[data-tab="${id}"]').dispatchEvent(new MouseEvent('auxclick',{bubbles:true,button:1}))`,

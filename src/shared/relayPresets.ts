@@ -26,7 +26,7 @@ export const RELAY_PRESETS: readonly RelayPreset[] = [
     name: 'TaleAPI',
     address: 'https://api.taleapi.asia/v1/ai/generate-image',
     site: 'https://taleapi.asia/',
-    note: '可以文生图、图生图、局部重绘和扩图，只能用免费档（不超过 1MP、28 步）；增强、放大和新 Vibe 编码暂不可用，生成时没有进度预览',
+    note: '支持文生图、图生图、局部重绘和扩图，仅支持免费档（不超过 1 MP、28 步）；暂不支持增强、放大和编码新 Vibe，生成时无进度预览',
     inpaintBaseModel: true,
   },
   {
@@ -34,14 +34,14 @@ export const RELAY_PRESETS: readonly RelayPreset[] = [
     name: 'hamubox',
     address: 'https://api.hamubox.com/v1/novelai',
     site: 'https://api.hamubox.com/',
-    note: '文生图、图生图、增强、局部重绘和扩图都能用，生成时有进度预览',
+    note: '支持文生图、图生图、增强、局部重绘和扩图，生成时有进度预览',
   },
   {
     id: 'chr1',
     name: '小忆API开放平台',
     address: 'https://api.chr1.com',
     site: 'https://api.chr1.com/',
-    note: '文生图、图生图、增强、局部重绘和扩图都能用，生成时有进度预览',
+    note: '支持文生图、图生图、增强、局部重绘和扩图，生成时有进度预览',
   },
 ];
 

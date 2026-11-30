@@ -161,14 +161,14 @@ export async function applyRedrawPrompt({
       if (text !== was) changed.push({ scope: s.scope.key, text, was });
     }
     if (!changed.length) {
-      notify({ text: '草稿和这次重绘的提示词一样' });
+      notify({ text: '草稿与此次重绘的提示词相同' });
       return;
     }
     for (const c of changed) await invokeUI('prompt.set', { tabId, scope: c.scope, text: c.text });
     notify({
       text: skipped
-        ? `已换成这次重绘的提示词；${skipped} 个角色草稿里没有，没有换`
-        : '已换成这次重绘的提示词',
+        ? `已替换为此次重绘的提示词；${skipped} 个角色在草稿中不存在，未替换`
+        : '已替换为此次重绘的提示词',
       tone: 'success',
       action: {
         label: '撤销',
@@ -251,11 +251,11 @@ export function opPlan(job: {
     kind === 'upscale'
       ? `放大${src} · 宽高各 2 倍`
       : kind === 'enhance'
-        ? `增强${src} · 幅度 ${o?.magnitude ?? 2} · ${scale}`
+        ? `增强${src} · 幅度 ${o?.magnitude ?? 2} · ${scale}${o?.steps ? ` · ${o.steps} 步` : ''}`
         : kind === 'inpaint'
-          ? `重绘${src}里的一块${o?.rect ? ` · 框 ${o.rect.width} × ${o.rect.height}` : ''} · 强度 ${(o?.strength ?? 1).toFixed(2)}`
+          ? `重绘${src}的局部区域${o?.rect ? ` · 框 ${o.rect.width} × ${o.rect.height}` : ''} · 强度 ${(o?.strength ?? 1).toFixed(2)}`
           : kind === 'director'
-            ? `${DIRECTOR_TOOL[o?.tool || ''] || '导演工具'}：${src}${o?.sent ? ` · 送去 ${o.sent.width} × ${o.sent.height}` : ''}`
+            ? `${DIRECTOR_TOOL[o?.tool || ''] || '导演工具'}：${src}${o?.sent ? ` · 发送尺寸 ${o.sent.width} × ${o.sent.height}` : ''}`
             : kind === 'outpaint'
               ? `给${src}扩图${edges ? ` · ${edges}` : ''} · ${o?.mode === 'edges' ? `按边分块 ${o.blocks?.length || 1} 次` : '一次画完'}`
               : '';

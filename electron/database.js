@@ -572,7 +572,7 @@ async function initializeDatabase(
     tag = singleTagCore(tag);
     if (!tag) return null;
     const key = dictionaryKey(tag);
-    if (!key) throw new Error('Tag 不能为空');
+    if (!key) throw new Error('Tag 不可为空');
     const current = query('SELECT * FROM tag_dictionary WHERE tag = $tag', { $tag: key })[0] || {};
     const translation =
       patch.translation === undefined
@@ -584,7 +584,7 @@ async function initializeDatabase(
         : String(patch.category || 'Unsorted');
     if (patch.category !== undefined && !TAG_CATEGORIES.has(category))
       throw new Error('Tag 分类无效');
-    if (translation.length > 240) throw new Error('Tag 翻译不能超过 240 个字符');
+    if (translation.length > 240) throw new Error('译文不可超过 240 个字符');
     database.run(
       `INSERT INTO tag_dictionary (tag, display_tag, translation, category, has_translation, has_classification, translation_source, category_source, updated_at)
        VALUES ($tag, $display_tag, $translation, $category, $has_translation, $has_classification, $translation_source, $category_source, $updated_at)
@@ -1558,8 +1558,8 @@ async function initializeDatabase(
 
   const cleanCollectionName = (name) => {
     const cleaned = String(name || '').trim();
-    if (!cleaned) throw new Error('收藏集名称不能为空');
-    if (cleaned.length > 80) throw new Error('收藏集名称不能超过 80 个字符');
+    if (!cleaned) throw new Error('收藏集名称不可为空');
+    if (cleaned.length > 80) throw new Error('收藏集名称不可超过 80 个字符');
     return cleaned;
   };
   const collectionFilters = (value) => {
@@ -1636,7 +1636,7 @@ async function initializeDatabase(
     listCollections().find((collection) => collection.id === String(id || '')) || null;
   const createCollection = (value = {}) => {
     const id = String(value.id || '').trim();
-    if (!id) throw new Error('收藏集 ID 不能为空');
+    if (!id) throw new Error('收藏集编号不可为空');
     const kind = value.kind === 'smart' ? 'smart' : 'manual';
     const name = cleanCollectionName(value.name);
     const nowValue = new Date().toISOString();
@@ -1989,8 +1989,8 @@ async function initializeDatabase(
 
   const updateProjectName = (id, name, hasCustomName = true, restoring = false) => {
     const cleaned = restoring ? String(name || '') : String(name || '').trim();
-    if (!cleaned) throw new Error('图片名称不能为空');
-    if (!restoring && cleaned.length > 160) throw new Error('图片名称不能超过 160 个字符');
+    if (!cleaned) throw new Error('图片名称不可为空');
+    if (!restoring && cleaned.length > 160) throw new Error('图片名称不可超过 160 个字符');
     const project = query('SELECT id, deleted_at FROM projects WHERE id = $id', {
       $id: String(id || ''),
     })[0];
@@ -2335,6 +2335,7 @@ async function initializeDatabase(
       Boolean(connection.prepare('SELECT 1 FROM projects LIMIT 1').get()) ||
       Boolean(connection.prepare('SELECT 1 FROM works LIMIT 1').get()),
     versions: versionStore,
+    hasProject: (id) => !!connection.prepare('SELECT 1 FROM projects WHERE id=?').get(id),
     vibeLibrary: createVibeLibrary(connection),
     materials: createMaterialStore(connection),
     nsfw: { state: nsfwStore.state, setWords: nsfwStore.setWords, mark: atomic(nsfwStore.mark) },
@@ -2411,7 +2412,7 @@ async function initializeDatabase(
         !changes.length ||
         new Set(changes.map((c) => c.id)).size !== changes.length
       )
-        throw new Error('图片名称没有修改');
+        throw new Error('图片名称未修改');
       const previous = changes.map(({ id }) => {
         const record = loadProject(id);
         if (!record) throw new Error('图片不存在');

@@ -34,6 +34,11 @@ import { recordUsageRequest, localDay } from '../usage.js';
 import { createRelayUsage } from '../relayUsage.js';
 import { buildDirector, estimateDirector, validateDirector } from '../director.js';
 
+const FOREGROUND_QUOTA_AGE = 30_000;
+const LIMITED_QUOTA_AGE = 15_000;
+const QUOTA_RETRY_DELAY = 5_000;
+const newQuotaState = () => ({ updated: -Infinity, attempted: -Infinity, pending: null });
+
 const withPromptTemplate = (project, draft) => ({
   ...project,
   metadata: {
@@ -68,6 +73,8 @@ export function generationCommands({
   const latestRelayRequests = new Map();
   const pools = () => services.database.materials.list().filter((p) => p.kind === 'pool');
   let shuttingDown = false;
+  let quota = newQuotaState();
+  let focusTimer;
   let subscription = null,
     accountError = '';
   const balance = () =>
@@ -141,22 +148,90 @@ export function generationCommands({
     }).models();
     return { baseUrl, key, result, slot };
   }
-  async function refresh() {
+  function replaceAccount(next) {
+    clearTimeout(focusTimer);
+    focusTimer = undefined;
+    quota = newQuotaState();
+    subscription = next;
+    if (next) quota.updated = Date.now();
+    accountError = '';
+  }
+  function readOfficialQuota(current, fresh) {
+    // Billing needs a new sample on each side of the image request.
+    if (!current.pending || fresh) {
+      current.attempted = Date.now();
+      const request = client()
+        .subscription()
+        .then((next) => {
+          if (quota !== current || current.pending !== request || shuttingDown) return;
+          subscription = next;
+          current.updated = Date.now();
+          accountError = '';
+          publish();
+        })
+        .finally(() => {
+          if (current.pending === request) current.pending = null;
+        });
+      current.pending = request;
+    }
+    return current.pending;
+  }
+  async function refresh({ silent = false, fresh = false } = {}) {
     if (!settings().hasToken) return 0;
+    const current = quota;
     try {
       if (settings().connection === 'relay') {
         const { baseUrl, key, result, slot } = await testRelay();
+        if (quota !== current || shuttingDown) return;
         preferences.saveRelayModels(slot, baseUrl, key, result?.models ?? null);
         subscription = null;
-      } else subscription = await client().subscription();
-      accountError = '';
-      publish();
+        accountError = '';
+        publish();
+      } else await readOfficialQuota(current, fresh);
       return balance();
     } catch (error) {
-      accountError = error.message;
-      publish();
+      if (!silent && current === quota && !shuttingDown) {
+        accountError = error.message;
+        publish();
+      }
       throw error;
     }
+  }
+  async function refreshIfStale(maxAge, onFocus = false) {
+    if (shuttingDown) return;
+    const s = preferences.generationSettings();
+    if (
+      s.connection === 'relay' ||
+      !s.hasToken ||
+      !secretReadable(s) ||
+      services.isOnline?.() === false
+    )
+      return;
+    if (quota.pending) return quota.pending.catch(() => {});
+    const due = Math.max(quota.updated + maxAge, quota.attempted + QUOTA_RETRY_DELAY);
+    const delay = due - Date.now();
+    if (delay <= 0) {
+      await refresh({ silent: true }).catch(() => {});
+    } else if (onFocus) {
+      // A quick trip to the website can finish before the cooldown expires.
+      clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => {
+        focusTimer = undefined;
+        void refreshIfStale(maxAge);
+      }, delay);
+    }
+  }
+  async function currentPrice(estimate, cost = (price) => price.anlas) {
+    const previous = subscription;
+    const price = estimate();
+    if (
+      !price.relay &&
+      ((!price.free && subscription?.usage?.isNegative) || cost(price) > balance())
+    ) {
+      await refreshIfStale(LIMITED_QUOTA_AGE);
+      if (subscription !== previous) return estimate();
+    }
+    return price;
   }
   async function ensure(current, opening = false) {
     if (!current.project) throw new CommandError('not_found', '图片不存在');
@@ -264,7 +339,7 @@ export function generationCommands({
                 ? estimateDirector(request, subscription)
                 : estimateImageOperation(request, subscription),
           balance: async () => {
-            await refresh();
+            await refresh({ fresh: true, silent: true });
             return subscription?.trainingStepsLeft ? balance() : NaN;
           },
           send: () => generate(request, progress),
@@ -467,13 +542,18 @@ export function generationCommands({
       await fs.writeFile(file, png, { flag: 'wx' });
       const image = await services.importImage(file);
       await store.exclusive(async () => {
+        const versionProject =
+          job.operation === 'enhance'
+            ? {
+                ...job.project,
+                params: { ...job.project.params, steps: job.request.parameters.steps },
+                metadata: { ...job.project.metadata, seed: String(seed) },
+              }
+            : job.project;
         const version = versions.append({
           workId: job.workId,
           parentId: job.parentId,
-          project:
-            job.operation === 'enhance'
-              ? { ...job.project, metadata: { ...job.project.metadata, seed: String(seed) } }
-              : job.project,
+          project: versionProject,
           source: job.source,
           image,
           variant,
@@ -510,7 +590,7 @@ export function generationCommands({
           // Preserve a newer draft entered while the network request was running.
           const changed = JSON.stringify(current.project) !== JSON.stringify(job.project);
           const snapshot = {
-            ...job.project,
+            ...versionProject,
             blank: undefined,
             id: image.id,
             nsfw: image.nsfw,
@@ -528,7 +608,9 @@ export function generationCommands({
             },
           };
           current.originalProject = snapshot;
-          if (!changed) current.project = structuredClone(snapshot);
+          // 浮层中的步数只属于增强结果，草稿继续使用参数面板的值。
+          if (!changed)
+            current.project = structuredClone({ ...snapshot, params: current.project.params });
           else {
             // The draft differs from the job: edited while the request ran, or an
             // image operation (enhance and inpaint keep the source version's
@@ -757,14 +839,14 @@ export function generationCommands({
         relayRequestModel(settings().connection, settings().relay.baseUrl, request),
       )
     )
-      throw new Error('中转站没有局部重绘用的模型');
+      throw new Error('中转站不提供局部重绘所需的模型');
     if (
       request.action === 'upscale' &&
       settings().connection === 'relay' &&
       settings().relay.models !== null &&
       !settings().relay.models.includes('nai-diffusion-5-curated')
     )
-      throw new Error('中转站没有放大用的模型');
+      throw new Error('中转站不提供放大所需的模型');
     checkRelayRequest(settings(), request, pending);
   }
   async function sourceFor(input) {
@@ -780,7 +862,7 @@ export function generationCommands({
             v.project.id === input.imageId &&
             !['removed', 'trashed'].includes(v.originState),
         );
-    if (!parent) throw new CommandError('not_found', '图片不在这个作品中');
+    if (!parent) throw new CommandError('not_found', '图片不在此作品中');
     const image = services.database.loadProject(input.imageId) || parent.project;
     if (image.deleted_at) throw new CommandError('not_found', '图片不存在');
     return { current, parent, image };
@@ -790,10 +872,10 @@ export function generationCommands({
     if (input.useCurrent) {
       const current = tab(input.tabId),
         state = inpaintStates.get(current.id);
-      if (!state) throw new CommandError('not_found', '没有正在进行的局部重绘');
+      if (!state) throw new CommandError('not_found', '当前没有正在进行的局部重绘');
       if (input.imageId && input.imageId !== state.imageId)
         throw new CommandError('invalid_input', 'imageId 与正在重绘的图片不一致');
-      if (!state.mask) throw new CommandError('invalid_input', '先涂上要重画的地方');
+      if (!state.mask) throw new CommandError('invalid_input', '请先涂抹需要重绘的区域');
       const { image } = await sourceFor(state);
       return currentMaskInput(input, state, image.image_path);
     }
@@ -831,7 +913,7 @@ export function generationCommands({
           ...(prompt !== undefined ? { toolPrompt: prompt } : {}),
           sent: { width: prepared.width, height: prepared.height },
         },
-        price: estimateDirector(prepared.request, subscription),
+        price: await currentPrice(() => estimateDirector(prepared.request, subscription)),
         promptProject: parent.project,
       };
     }
@@ -858,6 +940,7 @@ export function generationCommands({
         ? {
             magnitude: input.magnitude ?? 2,
             scale: input.scale ?? 1,
+            steps: input.steps,
             ...ENHANCE_MAGNITUDES[(input.magnitude ?? 2) - 1],
           }
         : {}),
@@ -869,6 +952,10 @@ export function generationCommands({
       services.database.vibeLibrary,
       { mask: input.mask, pools: pools(), sample: false },
     );
+    if (input.op === 'enhance') {
+      operation.steps = prepared.steps;
+      operation.prompt.params.steps = prepared.steps;
+    }
     if (input.op === 'inpaint')
       operation.generated = {
         width: prepared.width,
@@ -876,10 +963,11 @@ export function generationCommands({
         model: prepared.request.model,
       };
     checkOperationRelay(prepared.request, prepared.pendingEncodes);
-    const price =
+    const price = await currentPrice(() =>
       settings().connection === 'relay'
         ? { anlas: 0, perImage: 0, free: false, count: 1, relay: true }
-        : estimateImageOperation(prepared.request, subscription, prepared.pendingEncodes);
+        : estimateImageOperation(prepared.request, subscription, prepared.pendingEncodes),
+    );
     return { current, parent, image, operation, prepared, price, promptProject };
   }
   async function startOperation(input, kind, caller) {
@@ -890,7 +978,8 @@ export function generationCommands({
       validateDirector(input);
       checkDirectorConnection();
     }
-    if (!settings().hasToken) throw new Error('没有持久令牌');
+    if (!settings().hasToken)
+      throw new Error('尚未设置持久令牌，请在「设置 → NovelAI 账号」中填写');
     if (kind === 'inpaint') input = await agentInpaint(input, caller);
     const { parent, image, operation, prepared, price } = await operationFor({
       ...input,
@@ -967,43 +1056,48 @@ export function generationCommands({
     };
     const wholeSteps = outpaintSteps(source, input.edges, 'whole', input.fullSize);
     const edgeSteps = outpaintSteps(source, input.edges, 'edges');
-    const whole = {
-      ...priceStep(wholeSteps[0]),
-      width: wholeSteps[0].width,
-      height: wholeSteps[0].height,
-      scale: wholeSteps[0].width / canvas.width,
-      model: prepared.request.model,
-      balance: balance(),
-    };
-    const priced = edgeSteps.map((step) => ({ step, price: priceStep(step) }));
-    const anlas = priced.reduce((sum, { price }) => sum + price.anlas, 0);
-    const edges = {
-      anlas,
-      perImage: anlas / priced.length,
-      count: priced.length,
-      free: priced.every(({ price }) => price.free),
-      model: prepared.request.model,
-      balance: balance(),
-      ...(settings().connection === 'relay' ? { relay: true } : {}),
-      ...(priced.some(({ price }) => price.unavailable)
-        ? { unavailable: priced.find(({ price }) => price.unavailable).price.unavailable }
-        : {}),
-      blocks: priced.map(({ step, price }) => ({
-        edge: step.edge,
-        rect: step.rect,
-        width: step.width,
-        height: step.height,
-        anlas: price.anlas,
-        free: price.free,
-      })),
-    };
-    const estimate = {
-      canvas,
-      whole,
-      edges,
-      recommended: recommendOutpaint(input.edges, edges.free),
-      ...(prepared.ignored.length ? { ignored: prepared.ignored } : {}),
-    };
+    const estimate = await currentPrice(
+      () => {
+        const whole = {
+          ...priceStep(wholeSteps[0]),
+          width: wholeSteps[0].width,
+          height: wholeSteps[0].height,
+          scale: wholeSteps[0].width / canvas.width,
+          model: prepared.request.model,
+          balance: balance(),
+        };
+        const priced = edgeSteps.map((step) => ({ step, price: priceStep(step) }));
+        const anlas = priced.reduce((sum, { price }) => sum + price.anlas, 0);
+        const edges = {
+          anlas,
+          perImage: anlas / priced.length,
+          count: priced.length,
+          free: priced.every(({ price }) => price.free),
+          model: prepared.request.model,
+          balance: balance(),
+          ...(settings().connection === 'relay' ? { relay: true } : {}),
+          ...(priced.some(({ price }) => price.unavailable)
+            ? { unavailable: priced.find(({ price }) => price.unavailable).price.unavailable }
+            : {}),
+          blocks: priced.map(({ step, price }) => ({
+            edge: step.edge,
+            rect: step.rect,
+            width: step.width,
+            height: step.height,
+            anlas: price.anlas,
+            free: price.free,
+          })),
+        };
+        return {
+          canvas,
+          whole,
+          edges,
+          recommended: recommendOutpaint(input.edges, edges.free),
+          ...(prepared.ignored.length ? { ignored: prepared.ignored } : {}),
+        };
+      },
+      (price) => Math.max(price.whole.anlas, price.edges.anlas),
+    );
     return { current, parent, image, prepared, estimate, wholeSteps, edgeSteps };
   }
   const handlers = {
@@ -1019,7 +1113,8 @@ export function generationCommands({
       const current = tab(input.tabId);
       const { image } = await sourceFor(input);
       if (input.rect) validateRect(input.rect, await sharp(image.image_path).metadata());
-      if (input.mask && !input.rect) throw new CommandError('invalid_input', '遮罩需要重绘框');
+      if (input.mask && !input.rect)
+        throw new CommandError('invalid_input', '涂抹区域须指定重绘框');
       if (input.mask) await croppedMaskInfo(input.mask, input.rect);
       if (
         input.strength !== undefined &&
@@ -1087,7 +1182,8 @@ export function generationCommands({
       const current = tab(input.tabId);
       revision(input.expectedRevision, current.revision || 0);
       unlocked(input);
-      if (!settings().hasToken) throw new Error('没有持久令牌');
+      if (!settings().hasToken)
+        throw new Error('尚未设置持久令牌，请在「设置 → NovelAI 账号」中填写');
       let context;
       try {
         context = await outpaintFor(input);
@@ -1207,7 +1303,14 @@ export function generationCommands({
           ...price,
           width: prepared.width,
           height: prepared.height,
-          ...(prepared.scales ? { scales: prepared.scales } : {}),
+          ...(input.op === 'enhance'
+            ? {
+                scales: prepared.scales,
+                steps: prepared.steps,
+                sourceSteps: prepared.sourceSteps,
+                stepsFixed: prepared.stepsFixed,
+              }
+            : {}),
           balance: balance(),
         };
       } catch (error) {
@@ -1324,8 +1427,7 @@ export function generationCommands({
     'account.connection.save': async ({ connection }) => {
       idleConnection();
       preferences.saveConnection(connection);
-      subscription = null;
-      accountError = '';
+      replaceAccount(null);
       if (settings().hasToken) await refresh().catch(() => {});
       publish();
       return status();
@@ -1400,8 +1502,15 @@ export function generationCommands({
       }
     },
     'account.get': () => status(),
-    'account.refresh': async () => {
-      await refresh();
+    'account.refresh': async ({ ifStale }) => {
+      if (ifStale) {
+        await refreshIfStale(
+          subscription?.usage?.isNegative || balance() === 0
+            ? QUOTA_RETRY_DELAY
+            : FOREGROUND_QUOTA_AGE,
+          true,
+        );
+      } else await refresh();
       return status();
     },
     'account.save': async ({ token }) => {
@@ -1419,8 +1528,7 @@ export function generationCommands({
         throw error;
       }
       preferences.saveNovelAIToken(token.trim());
-      subscription = settings().connection === 'relay' ? null : next;
-      accountError = '';
+      replaceAccount(settings().connection === 'relay' ? null : next);
       publish();
       return status();
     },
@@ -1452,7 +1560,7 @@ export function generationCommands({
         if (request.parameters.width * request.parameters.height > 1536 * 2048)
           throw new Error('面积最大 1536×2048');
         return {
-          ...priceFor(request, input.count, pendingEncodes),
+          ...(await currentPrice(() => priceFor(request, input.count, pendingEncodes))),
           balance: balance(),
           usage: subscription?.usage?.percent,
         };
@@ -1471,11 +1579,15 @@ export function generationCommands({
       const current = tab(input.tabId);
       revision(input.expectedRevision, current.revision || 0);
       unlocked(input);
-      if (!settings().hasToken) throw new Error('没有持久令牌');
+      if (!settings().hasToken)
+        throw new Error('尚未设置持久令牌，请在「设置 → NovelAI 账号」中填写');
       if (input.continuous && (caller.source === 'agent' || !settings().continuous))
         throw new CommandError('forbidden', '持续生成未开启');
       const { request, pendingEncodes } = await requestFor(current, input.fixedSeed, input.seed),
-        price = priceFor(request, input.count, pendingEncodes),
+        price = await currentPrice(
+          () => priceFor(request, input.count, pendingEncodes),
+          (p) => (input.continuous ? p.perImage : p.anlas),
+        ),
         s = settings();
       if (
         s.connection === 'relay' &&
@@ -1696,7 +1808,8 @@ export function generationCommands({
     },
   };
   handlers['generate.queue'] = handlers['generate.start'];
-  if (preferences.generationSettings().hasToken) void refresh().catch(() => {});
+  if (preferences.generationSettings().connection === 'relay') void refresh().catch(() => {});
+  else void refreshIfStale(0);
   return {
     handlers,
     initialize: ensure,
@@ -1752,6 +1865,7 @@ export function generationCommands({
     close: () =>
       (closing ??= (async () => {
         shuttingDown = true;
+        clearTimeout(focusTimer);
         await queue.close();
         await storage.flush();
         await previewCleanup;

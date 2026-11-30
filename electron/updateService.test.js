@@ -255,7 +255,7 @@ it('keeps source commands UI-only, saves without checking and opens only a fixed
   const openExternal = vi.fn();
   const commands = updateSourceCommands(env.preferences, openExternal);
   for (const name of Object.keys(commands)) {
-    expect(() => validateCommand(name, {}, 'agent')).toThrow('只供');
+    expect(() => validateCommand(name, {}, 'agent')).toThrow('仅供');
     expect(validateCommand(name, {}, 'ui')).toBe(name);
   }
   expect(() =>

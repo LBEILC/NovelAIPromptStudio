@@ -258,7 +258,7 @@ describe('command contract', () => {
         }
       }
       if (definition.required?.length) expect(() => validateCommand(name, {}, 'ui')).toThrow();
-      if (definition.uiOnly) expect(() => validateCommand(name, {}, 'agent')).toThrow(/只供/);
+      if (definition.uiOnly) expect(() => validateCommand(name, {}, 'agent')).toThrow(/仅供/);
     });
   it('executes workbench and prompt commands through the dispatcher and saves to the library', async () => {
     const app = await setup();

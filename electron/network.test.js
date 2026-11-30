@@ -73,7 +73,7 @@ it('initializes both sessions before allowing traffic; invalid startup remains b
   expect(bad.session.setProxy).not.toHaveBeenCalled();
   await expect(bad.network.run(() => 1)).rejects.toMatchObject({
     code: 'network',
-    message: '网络设置没能生效，已暂停联网，请到设置的“网络”里重新保存',
+    message: '网络设置未生效，已暂停联网，请在「设置 → 网络」中重新保存',
   });
   expect((await bad.network.save({ mode: 'system' })).phase).toBe('ready');
 });

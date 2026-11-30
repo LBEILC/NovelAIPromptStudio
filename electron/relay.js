@@ -32,7 +32,7 @@ export function checkRelayRequest(settings, request, pendingEncodes = 0) {
       ),
     )
   )
-    throw new Error('中转站没有这个模型');
+    throw new Error('中转站不提供此模型');
   if (pendingEncodes)
-    throw new Error('中转站不支持给新的 Vibe 参考编码，换回官方或者去掉新加的参考');
+    throw new Error('中转站不支持编码新的 Vibe，请切换为官方连接，或移除新增的 Vibe');
 }

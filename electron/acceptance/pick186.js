@@ -58,7 +58,7 @@ export async function pick186Checks({ h, preferences, mode, database }) {
   await h.key('x', {}, 'document.body');
   await h.wait('document.querySelector(\'[data-pick-index="1"]\')?.dataset.pickMark==="drop"');
   await h.screenshot('091-pick-marks');
-  await h.click('把不要的 1 张移入回收站', 'document.querySelector("[data-pick]")');
+  await h.click('将舍弃的 1 张移入回收站', 'document.querySelector("[data-pick]")');
   const imageId = version.images[1].projectId;
   const image = () => call('library.get', { id: imageId });
   await h.until(async () => !!(await image()).project.deleted_at, '挑图移入回收站');

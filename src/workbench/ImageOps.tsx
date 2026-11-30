@@ -1,12 +1,14 @@
 // 放大和增强（doc/design.md 2.34，1.8）：舞台下面操作条上的两个按钮，各自一个小浮层。
-// 放大不用调东西，只写结果尺寸和价格；增强选幅度（1–5）和放大档位（这张图能用的才列出来）。
-// 结果都是新的一版，接在这张图所在那一版下面；进度走生成队列。
+// 放大不用调东西，只写结果尺寸和价格；增强选幅度（1–5）、放大档位（这张图能用的才列出来）和步数
+// （默认取参数面板的步数）。结果都是新的一版，接在这张图所在那一版下面；进度走生成队列。
 import { useEffect, useState } from 'react';
-import { Icon, Seg } from '../kit/controls';
+import { Icon, Seg, Stepper } from '../kit/controls';
 import { Pop } from '../kit/layer';
 import { useNotifications } from '../kit/toast';
 import { invokeUI } from '../lib/commands';
 import type { EnhanceScale } from '../shared/generation';
+import { FREE_STEPS, MEDIUM_FIXED, MODEL_CAPS, PARAMETER_LIMITS } from '../shared/params';
+import type { ImageProject } from '../shared/types';
 import { useGeneration } from '../state/generation';
 
 type Op = 'upscale' | 'enhance';
@@ -16,15 +18,24 @@ const SCALE_TIP: Record<string, string> = {
   '1': '不放大',
   '1.5': '宽高各 1.5 倍',
   '2': '宽高各 2 倍',
-  max: '尽量放大到 300 万像素左右',
+  max: '尽可能放大到约 300 万像素',
 };
 const MAGNITUDE_TIP = ['强度 0.2', '强度 0.4', '强度 0.5', '强度 0.6', '强度 0.7，噪声 0.1'];
+
+/** 参数面板上显示的步数（Medium 固定 14 步，和参数面板一致） */
+export function draftSteps(params?: ImageProject['params']) {
+  if (!params) return undefined;
+  return MODEL_CAPS[params.model]?.effort && params.effort === 'Medium'
+    ? MEDIUM_FIXED.steps
+    : params.steps;
+}
 
 export function ImageOps({
   tabId,
   imageId,
   width,
   height,
+  draftSteps,
   off,
   open,
   onOpen,
@@ -33,6 +44,8 @@ export function ImageOps({
   imageId: string;
   width?: number;
   height?: number;
+  /** 参数面板（草稿）当前的步数：增强默认用它 */
+  draftSteps?: number;
   /** 图片文件找不到时不可用（和旁边几个按钮一样） */
   off?: string;
   open: Op | '';
@@ -45,6 +58,15 @@ export function ImageOps({
   const [est, setEst] = useState<Estimate | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // 增强的步数：每次打开浮层都从参数面板的步数起算；在这里改的只用于这一次，不写回参数面板
+  const [steps, setSteps] = useState<number | undefined>(draftSteps);
+  // 后端返回 sourceSteps 才说明它认得 steps 入参；之前不发，免得命令校验拒绝
+  const [stepsOk, setStepsOk] = useState(false);
+  const sendSteps = open === 'enhance' && stepsOk && steps !== undefined ? { steps } : {};
+  useEffect(() => {
+    if (open === 'enhance') setSteps(draftSteps);
+    // 只在打开时取一次；浮层开着时参数面板的变化不追
+  }, [open, imageId]);
   const scaleValue = (s: string): EnhanceScale =>
     s === 'max' ? 'max' : (Number(s) as 1 | 1.5 | 2);
   useEffect(() => {
@@ -58,10 +80,12 @@ export function ImageOps({
       ...(open === 'enhance'
         ? { magnitude: Number(magnitude) as 1 | 2 | 3 | 4 | 5, scale: scaleValue(scale) }
         : {}),
+      ...sendSteps,
     })
       .then((r) => {
         if (!live) return;
         setEst(r);
+        if (open === 'enhance' && r.sourceSteps !== undefined) setStepsOk(true);
         // 这张图没有选中的档位（例如 2x）时退到能用的最大一档
         const list = (r.scales || []).map(String);
         if (open === 'enhance' && list.length && !list.includes(scale))
@@ -71,7 +95,7 @@ export function ImageOps({
     return () => {
       live = false;
     };
-  }, [open, tabId, imageId, magnitude, scale]);
+  }, [open, tabId, imageId, magnitude, scale, steps, stepsOk]);
   useEffect(() => {
     if (!open) setEst(null);
   }, [open]);
@@ -86,6 +110,7 @@ export function ImageOps({
           imageId,
           magnitude: Number(magnitude) as 1 | 2 | 3 | 4 | 5,
           scale: scaleValue(scale),
+          ...sendSteps,
         });
       onOpen('');
     } catch (e) {
@@ -102,6 +127,17 @@ export function ImageOps({
         ? '免费'
         : `${est.anlas} Anlas`;
   const size = est ? `${est.width} × ${est.height}` : '…';
+  const fixed = !!est?.stepsFixed;
+  const shownSteps = fixed ? MEDIUM_FIXED.steps : (steps ?? est?.steps ?? FREE_STEPS);
+  const source = est?.sourceSteps;
+  // 只有原本可能免费的尺寸才提醒步数超出免费范围（放大到 1.5x 以上本来就收费）
+  const overFree =
+    !fixed &&
+    !relay &&
+    !est?.relay &&
+    shownSteps > FREE_STEPS &&
+    !!est?.width &&
+    est.width * est.height <= 1048576;
   const from = width && height ? `${width} × ${height}` : '';
   const button = (op: Op, icon: string, label: string) => (
     <button
@@ -155,7 +191,7 @@ export function ImageOps({
       >
         <div className="op-h">
           <b>放大</b>
-          <span className="help">宽高各放大 2 倍，画面不变，结果是新的一版</span>
+          <span className="help">宽高各放大 2 倍，画面不变，结果为新版本</span>
         </div>
         <div className="op-size">
           {from && <span className="mono muted">{from}</span>}
@@ -177,7 +213,7 @@ export function ImageOps({
         <div className="op-h">
           <b>增强</b>
           <span className="help">
-            用这张图那一版的提示词和参数重新细化一遍，种子随机，结果是新的一版
+            使用此图所在版本的提示词和参数重新细化；步数默认与参数面板一致，Seed 随机，结果为新版本
           </span>
         </div>
         <div className="frow">
@@ -202,6 +238,33 @@ export function ImageOps({
             onChange={setScale}
           />
         </div>
+        <div className="frow op-steps">
+          <span className="label">步数</span>
+          <span className="row">
+            <Stepper
+              label="步数"
+              value={shownSteps}
+              step={1}
+              min={PARAMETER_LIMITS.steps.min}
+              max={PARAMETER_LIMITS.steps.max}
+              digits={0}
+              fallback={FREE_STEPS}
+              off={fixed}
+              tip={`源图为 Medium，固定 ${MEDIUM_FIXED.steps} 步`}
+              onChange={setSteps}
+            />
+            {!fixed && source !== undefined && source !== shownSteps && (
+              <button
+                className="btn quiet sm"
+                data-tip="使用源图的步数"
+                onClick={() => setSteps(source)}
+              >
+                原图 {source} 步
+              </button>
+            )}
+          </span>
+        </div>
+        {overFree && <span className="help warn">超过 {FREE_STEPS} 步不在免费范围内</span>}
         <div className="op-size">
           {from && <span className="mono muted">{from}</span>}
           {from && <Icon name="arrow-right-line" />}

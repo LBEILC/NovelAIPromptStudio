@@ -45,7 +45,7 @@ it.each(kinds)(
     const { preferences, clipboard, storage } = setup();
     expect(copySecret(kind, preferences, clipboard)).toEqual({
       ok: false,
-      error: `还没有保存${name}`,
+      error: `尚未保存${name}`,
     });
     save(preferences, 'synthetic-secret');
     storage.decryptString.mockImplementation(() => {

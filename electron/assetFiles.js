@@ -60,7 +60,7 @@ export function resolveManagedAsset(assetsDirectory, filePath) {
   const target = path.resolve(String(filePath || ''));
   const relative = path.relative(root, target);
   if (!filePath || !relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new Error('资源路径不在应用资源库目录内');
+    throw new Error('文件路径不在图片存放位置中');
   }
   return target;
 }

@@ -32,8 +32,25 @@ export function useGeneration() {
     window.studio.onCommandEvent((event) => {
       if (event.type === 'generation') publish(event.data);
     });
+    const refreshOnReturn = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        navigator.onLine &&
+        state.settings.connection === 'official' &&
+        state.settings.hasToken
+      )
+        void invokeUI('account.refresh', { ifStale: true }).catch(() => {});
+    };
+    window.addEventListener('focus', refreshOnReturn);
+    window.addEventListener('online', refreshOnReturn);
+    document.addEventListener('visibilitychange', refreshOnReturn);
+    const initial = state;
     void invokeUI('account.get', {})
-      .then(publish)
+      .then((value) => {
+        if (state === initial) publish(value);
+        // A reopened window may already have focus before the account snapshot arrives.
+        refreshOnReturn();
+      })
       .catch(() => {});
   }, []);
   return useSyncExternalStore(

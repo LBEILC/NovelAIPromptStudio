@@ -67,19 +67,19 @@ const chanceText = (n: number) => (n === 1 ? '' : ` ×${n}`);
 export function poolTip(pool: Material | undefined, name: string) {
   if (!pool) return `找不到随机池「${name}」`;
   const list = pool.entries || [];
-  if (!list.length) return `${name} · 还没有条目`;
+  if (!list.length) return `${name} · 暂无条目`;
   const shown = list.slice(0, 12).map((e) => `${e.text}${chanceText(e.chance)}`);
   return [
     `${name} · ${list.length} 条`,
     ...shown,
-    ...(list.length > shown.length ? [`… 还有 ${list.length - shown.length} 条`] : []),
+    ...(list.length > shown.length ? [`… 另有 ${list.length - shown.length} 条`] : []),
   ].join('\n');
 }
 
 /** 一张图抽到了什么：版本栏、挑图的悬停提示用 */
 export function randomSummary(record?: RandomRecord | null) {
   if (!record?.blocks.length) return '';
-  return ['抽到的内容', ...record.blocks.map((b) => `${b.pool}：${b.text}`)].join('\n');
+  return ['抽取结果', ...record.blocks.map((b) => `${b.pool}：${b.text}`)].join('\n');
 }
 
 /** 块方式下的随机块：一个虚线框，点开编辑 */
@@ -113,7 +113,7 @@ export function RandomBox({
     >
       <Icon name="dice-line" />
       <b>{r.pool}</b>
-      <span>· 抽 {r.count} 个</span>
+      <span>· 抽取 {r.count} 个</span>
       {r.repeat && <span className="rnd-opt">可重复</span>}
       {r.weight && (
         <span className="rnd-opt">
@@ -195,7 +195,7 @@ export function RandomPop({
   } catch (e) {
     error = (e as Error).message;
   }
-  if (!error && pool && !n) error = '这个随机池还没有条目';
+  if (!error && pool && !n) error = '该随机池暂无条目';
   const ok = !!marker && !error;
   const poolItems: MenuEntry[] = [
     ...pools.map((p) => ({
@@ -221,12 +221,12 @@ export function RandomPop({
       deps={[weightOn, pools.length]}
     >
       <div className="rnd-pop-h">
-        <b>{editing ? '随机块' : '加一个随机块'}</b>
-        <span className="help">每张图生成前从池子里各抽一次，抽到什么记在那张图上</span>
+        <b>{editing ? '随机块' : '添加随机块'}</b>
+        <span className="help">每张图片生成前从随机池中各抽取一次，抽取结果记录在该图片上</span>
       </div>
       {!pools.length ? (
         <>
-          <p className="help">还没有随机池。先在素材里建一个，一行放一个画师串、动作或背景。</p>
+          <p className="help">暂无随机池。请先在素材中新建，每行填写一个画师串、动作或背景</p>
           <div className="foot">
             <span className="sp" />
             <button className="btn quiet sm" onClick={onClose}>
@@ -239,7 +239,7 @@ export function RandomPop({
                 onManage?.();
               }}
             >
-              去建随机池
+              新建随机池
             </button>
           </div>
         </>
@@ -249,15 +249,15 @@ export function RandomPop({
             <span className="label">随机池</span>
             <Dropdown
               label="随机池"
-              value={o.pool || <span className="muted">选一个随机池</span>}
+              value={o.pool || <span className="muted">选择随机池</span>}
               items={poolItems}
               menuClass="rnd-pools"
             />
           </div>
           <div className="frow">
-            <span className="label">抽几个</span>
+            <span className="label">抽取数量</span>
             <Stepper
-              label="抽几个"
+              label="抽取数量"
               value={count}
               step={1}
               min={1}
@@ -269,15 +269,15 @@ export function RandomPop({
           <div className="frow rnd-sw">
             <span className="label">重复</span>
             <span className="rnd-sw-r">
-              <Switch on={o.repeat} onChange={(v) => setO({ ...o, repeat: v })} label="可以重复" />
-              <span className="help">同一张图里可以抽到同一条</span>
+              <Switch on={o.repeat} onChange={(v) => setO({ ...o, repeat: v })} label="允许重复" />
+              <span className="help">同一张图片中可抽到相同条目</span>
             </span>
           </div>
           <div className="frow rnd-sw">
             <span className="label">权重</span>
             <span className="rnd-sw-r">
               <Switch on={weightOn} onChange={setWeightOn} label="权重随机" />
-              <span className="help">抽到的每个 Tag 各自随机一个权重</span>
+              <span className="help">为抽取到的每个 Tag 分别随机设置权重</span>
             </span>
           </div>
           {weightOn && (
@@ -325,11 +325,11 @@ export function RandomPop({
               <span className="rnd-err">{error}</span>
             ) : marker ? (
               <>
-                <span className="help">文本里写成</span>
+                <span className="help">文本写法</span>
                 <code className="mono">{marker}</code>
               </>
             ) : (
-              <span className="help">先选一个随机池</span>
+              <span className="help">请先选择随机池</span>
             )}
           </div>
           <div className="foot">
@@ -394,7 +394,7 @@ export async function applyRandom({
     const old = await invokeUI('workbench.get', { tabId });
     const r = await invokeUI('version.apply-random', { tabId, versionId, imageId });
     if (!r.applied) {
-      notify({ text: '草稿里的随机块已经改过，没有可以替换的', tone: 'error' });
+      notify({ text: '草稿中的随机块已修改，无可替换的内容', tone: 'error' });
       return;
     }
     const changed = old.document.scopes.filter(
@@ -402,8 +402,8 @@ export async function applyRandom({
     );
     notify({
       text: r.skipped.length
-        ? `已换成这张抽到的内容；${r.skipped.length} 个随机块草稿里已经改过，没有换`
-        : '已把随机块换成这张抽到的内容',
+        ? `已替换为此图的抽取结果；${r.skipped.length} 个随机块在草稿中已修改，未替换`
+        : '已将随机块替换为此图的抽取结果',
       tone: 'success',
       action: {
         label: '撤销',

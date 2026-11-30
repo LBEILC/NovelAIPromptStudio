@@ -387,12 +387,12 @@ export function mergeSession(current, base, next, refresh = (project) => project
     }
     if (!remote) {
       if (!same(old.project, local.project))
-        throw new CommandError('conflict', '标签页已关闭，输入仍保留在界面');
+        throw new CommandError('conflict', '标签页已关闭，输入内容已保留');
       continue;
     }
     const edited = !same(old.project, local.project);
     if (edited && !same(remote.project, old.project) && !same(remote.project, local.project))
-      throw new CommandError('conflict', '提示词已有新的修改，输入仍保留在界面');
+      throw new CommandError('conflict', '提示词已有新的修改，输入内容已保留');
     if (edited) {
       remote.project = local.project;
       remote.revision = (remote.revision || 0) + 1;

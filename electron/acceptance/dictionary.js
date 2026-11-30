@@ -89,7 +89,7 @@ export async function dictionaryChecks({ h, database, preferences, mode }) {
     await wait(`${count}===0`);
     await check(
       `${label}分页签按当前筛选显示空状态`,
-      'document.body.innerText.includes("没有找到匹配的 Tag")',
+      'document.body.innerText.includes("未找到匹配的 Tag")',
     );
   }
   await tab('全部');

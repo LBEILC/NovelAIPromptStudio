@@ -12,7 +12,7 @@ import { readWorkbenchImage } from '../workbench.js';
 import { startFakeNovelAI } from '../fixtures/novelAIService.js';
 import { createPromptStructure } from '../../src/lib/promptStructure.js';
 
-it('keeps base images and image operation versions durable through command flows', async () => {
+async function setup() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-params-'));
   const database = await openDatabase(directory),
     service = await startFakeNovelAI();
@@ -88,6 +88,17 @@ it('keeps base images and image operation versions durable through command flows
       });
     return finishes.get(id);
   };
+  const close = async () => {
+    await commands.close();
+    database.close();
+    await service.close();
+    await fs.rm(directory, { recursive: true, force: true });
+  };
+  return { call, waitJob, commands, database, service, directory, file, close };
+}
+
+it('keeps base images and image operation versions durable through command flows', async () => {
+  const { call, waitJob, commands, database, service, directory, file, close } = await setup();
   try {
     const opened = await call('workbench.open', { path: file }),
       tabId = opened.tab.id;
@@ -117,12 +128,34 @@ it('keeps base images and image operation versions durable through command flows
     expect((await call('workbench.get', { tabId })).tab.project.references.base).toBeNull();
     await call('params.set', { tabId, patch: { steps: 31 } });
     const sourceId = completed.images[0];
+    const enhanceInput = { tabId, imageId: sourceId, magnitude: 2, scale: 1 };
+    const estimateInput = { ...enhanceInput, op: 'enhance' };
+    expect(await call('generate.estimate-op', { ...estimateInput, steps: 28 })).toMatchObject({
+      free: true,
+      anlas: 0,
+    });
+    const paid = await call('generate.estimate-op', { ...estimateInput, steps: 29 });
+    expect(paid.free).toBe(false);
+    expect(paid.anlas).toBeGreaterThan(0);
+    for (const [name, args] of [
+      ['generate.estimate-op', estimateInput],
+      ['generate.enhance', enhanceInput],
+    ]) {
+      for (const steps of [0, 51, 1.5]) {
+        expect(await commands.dispatch(name, { ...args, steps }, 'agent')).toMatchObject({
+          ok: false,
+          error: { code: 'invalid_input' },
+        });
+      }
+    }
     const estimate = await call(
       'generate.estimate-op',
-      { tabId, imageId: sourceId, op: 'upscale' },
+      { tabId, imageId: sourceId, op: 'upscale', steps: 40 },
       'ui',
     );
     expect(estimate).toMatchObject({ width: 1664, height: 2432, anlas: 1 });
+    for (const field of ['steps', 'sourceSteps', 'stepsFixed'])
+      expect(estimate).not.toHaveProperty(field);
     const up = await waitJob(
       (await call('generate.upscale', { tabId, imageId: sourceId }, 'ui')).id,
     );
@@ -148,12 +181,14 @@ it('keeps base images and image operation versions durable through command flows
       (
         await call(
           'generate.enhance',
-          { tabId, imageId: sourceId, magnitude: 2, scale: 'max' },
+          { tabId, imageId: sourceId, magnitude: 2, scale: 'max', steps: 40 },
           'ui',
         )
       ).id,
     );
     expect(enhanced.error || enhanced.state).toBe('completed');
+    expect(enhanced.operationDetails.steps).toBe(40);
+    expect(service.state.requests.at(-1).parameters.steps).toBe(40);
     const enhancedVersion = database.versions.get(enhanced.versionId);
     expect(enhancedVersion.parentId).toBe(version.id);
     expect(enhancedVersion.operation).toMatchObject({
@@ -163,8 +198,13 @@ it('keeps base images and image operation versions durable through command flows
       noise: 0,
       magnitude: 2,
       scale: 'max',
+      steps: 40,
+      prompt: { params: { steps: 40 } },
     });
-    expect(enhancedVersion.project.params.steps).toBe(version.project.params.steps);
+    expect(enhancedVersion.project.params.steps).toBe(40);
+    expect(database.versions.get(version.id).project.params.steps).toBe(
+      version.project.params.steps,
+    );
     expect(enhancedVersion.project.metadata.seed).toBe(
       String(service.state.requests.at(-1).parameters.seed),
     );
@@ -173,6 +213,8 @@ it('keeps base images and image operation versions durable through command flows
       height: 2144,
     });
     const afterEnhance = (await call('workbench.get', { tabId })).tab;
+    expect(afterEnhance.originalProject.params.steps).toBe(40);
+    expect(afterEnhance.project.params.steps).toBe(31);
     expect(afterEnhance.versionId).toBe(enhanced.versionId);
     expect(afterEnhance.versionImageId).toBe(enhanced.images[0]);
     expect(afterEnhance.project.image_path).toBe(
@@ -237,7 +279,7 @@ it('keeps base images and image operation versions durable through command flows
         .toBuffer()
     ).toString('base64');
     await expect(call('generate.inpaint', { ...inpaintInput, mask: empty }, 'ui')).rejects.toThrow(
-      '先涂上',
+      '请先涂抹',
     );
     const draftBefore = (await call('workbench.get', { tabId })).tab.project;
     const inpainted = await waitJob(
@@ -324,7 +366,7 @@ it('keeps base images and image operation versions durable through command flows
       { tabId, imageId: sourceId, op: 'upscale' },
       'ui',
     );
-    expect(blocked).toMatchObject({ relay: true, unavailable: '中转站没有放大用的模型' });
+    expect(blocked).toMatchObject({ relay: true, unavailable: '中转站不提供放大所需的模型' });
     expect(await call('generate.estimate-inpaint', inpaintInput, 'ui')).toMatchObject({
       relay: true,
       model: 'nai-diffusion-5-full-inpainting',
@@ -332,12 +374,57 @@ it('keeps base images and image operation versions durable through command flows
     await call('params.set', { tabId, patch: { model: 'nai-diffusion-5-curated' } });
     expect(await call('generate.estimate-inpaint', inpaintInput, 'ui')).toMatchObject({
       relay: true,
-      unavailable: '中转站没有局部重绘用的模型',
+      unavailable: '中转站不提供局部重绘所需的模型',
     });
   } finally {
-    await commands.close();
-    database.close();
-    await service.close();
-    await fs.rm(directory, { recursive: true, force: true });
+    await close();
   }
 });
+
+it.each([
+  { effort: 'High', steps: undefined, expected: 23 },
+  { effort: 'High', steps: 40, expected: 40 },
+  { effort: 'Medium', steps: 40, expected: 14 },
+])(
+  'uses the source effort $effort and optional override $steps throughout enhancement',
+  async ({ effort, steps, expected }) => {
+    const { call, waitJob, database, service, close } = await setup();
+    try {
+      const { tab } = await call('workbench.new', { width: 832, height: 1216 }, 'ui');
+      const tabId = tab.id;
+      await call('params.set', {
+        tabId,
+        patch: { model: 'nai-diffusion-5-full', effort, steps: 23 },
+      });
+      await call('prompt.set', { tabId, scope: 'base:prompt', text: 'synthetic shape' });
+      await call('account.save', { token: 'acceptance-token' }, 'ui');
+      const source = await waitJob((await call('generate.start', { tabId, count: 1 }, 'ui')).id);
+      expect(source.state).toBe('completed');
+      const sourceSteps = effort === 'Medium' ? 14 : 23;
+      const input = { tabId, imageId: source.images[0], magnitude: 2, scale: 1 };
+      const estimate = { ...input, op: 'enhance' };
+      const override = steps === undefined ? {} : { steps };
+      expect(await call('generate.estimate-op', { ...estimate, ...override })).toMatchObject({
+        sourceSteps,
+        steps: expected,
+        stepsFixed: effort === 'Medium',
+      });
+      const enhanced = await waitJob(
+        (await call('generate.enhance', { ...input, ...override }, 'ui')).id,
+      );
+      expect(enhanced.state).toBe('completed');
+      expect(service.state.requests.at(-1).parameters.steps).toBe(expected);
+      expect(enhanced.operationDetails).toMatchObject({
+        steps: expected,
+        prompt: { params: { steps: expected } },
+      });
+      expect(database.versions.get(enhanced.versionId).project.params.steps).toBe(expected);
+      expect(database.versions.get(source.versionId).project.params.steps).toBe(sourceSteps);
+      const current = (await call('workbench.get', { tabId })).tab;
+      expect(current.originalProject.params.steps).toBe(expected);
+      expect(current.project.params.steps).toBe(sourceSteps);
+    } finally {
+      await close();
+    }
+  },
+);

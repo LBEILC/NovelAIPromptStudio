@@ -201,7 +201,9 @@ nai-studio generate.estimate-outpaint --json '{"tabId":"TAB","imageId":"IMAGE","
 nai-studio generate.outpaint --json '{"tabId":"TAB","imageId":"IMAGE","edges":{"left":64,"right":0,"top":0,"bottom":0}}'
 ```
 
-扩图不传 `mode` 时采用估价返回的 `recommended`。**放大、增强用源图那一版的提示词，不看草稿；局部重绘、扩图用编辑器草稿。**修改提示词时写清新区域里要有什么。
+放大和增强使用源图版本的提示词和参数。增强估价与发起命令均可用 `steps` 单独指定步数（1–50 的整数），省略时沿用源图版本的步数。源图为 Medium 档时固定使用 14 步。
+
+局部重绘和扩图使用编辑器草稿。扩图未指定 `mode` 时采用估价返回的 `recommended`。修改提示词时写清新区域里要有什么。
 
 局部重绘推荐流程：`image.grid` 看坐标 → 写 `shapes` → `generate.estimate-inpaint` 打开 `previewPath` 检查 → 不对就改形状、重新估价 → 发起。
 

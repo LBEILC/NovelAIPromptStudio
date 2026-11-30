@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { buildInpaint } from './inpaint.js';
 import { buildProjectRequest } from './parameterRequest.js';
 import { estimateGeneration } from './generation.js';
-import { MODEL_CAPS } from '../src/shared/params.ts';
+import { MEDIUM_FIXED, MODEL_CAPS } from '../src/shared/params.ts';
 import { resolveRandomProject } from './randomPrompt.js';
 
 const MAX_AREA = 3145728;
@@ -53,7 +53,7 @@ export function upscalePrice(width, height) {
   const tier = [1048576, 1747627, 2446678, MAX_AREA].findIndex(
     (limit) => area > 0 && area <= limit,
   );
-  if (tier < 0) throw new Error('图片太大，不能放大');
+  if (tier < 0) throw new Error('图片过大，无法放大');
   return tier + 1;
 }
 export function applyEnhancePromptAdd(prompt) {
@@ -101,14 +101,16 @@ export async function buildImageOperation(project, sourcePath, operation, librar
       height: height * 2,
     };
   }
-  const model = project.params.model;
-  const scales = enhanceScales(width, height, model);
-  if (!scales.includes(operation.scale)) throw new Error('这个尺寸或模型不能使用该增强档位');
+  const { params } = project;
+  const scales = enhanceScales(width, height, params.model);
+  if (!scales.includes(operation.scale)) throw new Error('当前尺寸或模型不支持此增强档位');
   const values = ENHANCE_MAGNITUDES[operation.magnitude - 1];
   if (!values) throw new Error('增强幅度无效');
   const size =
     operation.scale === 'max' ? { width, height } : enhanceSize(width, height, operation.scale);
   const draft = structuredClone(project);
+  const stepsFixed = MODEL_CAPS[params.model].effort && params.effort === 'Medium';
+  if (!stepsFixed && operation.steps !== undefined) draft.params.steps = operation.steps;
   Object.assign(draft.metadata, size);
   draft.references = { ...draft.references, base: { path: sourcePath, ...values } };
   const prepared = await buildProjectRequest(draft, library, options);
@@ -123,5 +125,8 @@ export async function buildImageOperation(project, sourcePath, operation, librar
     ...prepared,
     ...(operation.scale === 'max' ? maxEnhanceResultSize(width, height) : size),
     scales,
+    steps: prepared.request.parameters.steps,
+    sourceSteps: stepsFixed ? MEDIUM_FIXED.steps : params.steps,
+    stepsFixed,
   };
 }

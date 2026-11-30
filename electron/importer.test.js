@@ -244,7 +244,7 @@ describe('safe ZIP import', () => {
     expect(result.summary).toMatchObject({ total: 2, processed: 2, imported: 1, failed: 1 });
     expect(result.errors[0]).toMatchObject({
       file: 'mixed.zip / fake.png',
-      error: expect.stringContaining('文件签名'),
+      error: expect.stringContaining('文件内容不是 PNG'),
     });
   }, 30_000);
 

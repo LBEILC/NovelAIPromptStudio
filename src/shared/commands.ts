@@ -253,12 +253,19 @@ export interface CommandDefinitions {
     input: { requestId: string; groups: string[][] };
     output: { changes: { id: string; name: string; original: string; thumbnail: string }[] };
   };
+  'material.meta': {
+    input: { id: string; labels?: string[]; examples?: string[]; cover?: string | null };
+    output: { item: import('./materials').Material };
+  };
   'material.vibes': {
     input: Record<string, never>;
     output: {
       items: {
         id: string;
         name: string;
+        thumbnail: string | null;
+        library: boolean;
+        models: import('./params').ModelId[];
         sources: { id: string; name: string; thumbnail: string }[];
       }[];
     };
@@ -364,7 +371,7 @@ export interface CommandDefinitions {
    * - 目标模型角色数不够：invalid_input，不改；
    * - 目标模型不支持参考图而草稿里有参考图：没写 dropReferences 时返回 needs_confirm（界面先确认），写了就去掉参考图；
    * - 目标模型没有的质量档位或负面预设改成 Standard / Heavy，只对这个模型有效的参数（Effort、Rescale、噪声计划）跟着换，
-   *   改了什么写进 notes（"负面预设改成了 Heavy（V4 Full 没有 Furry Focus）"），界面放进通知。
+   *   调整内容写入 notes（例如「负面预设已改为 Heavy（V4 Full 不支持 Furry Focus）」），供界面显示通知。
    */
   'params.set': {
     input: TabInput & {
@@ -412,6 +419,19 @@ export interface CommandDefinitions {
   };
   'reference.remove': { input: TabInput & { id: string }; output: TabDocument };
   /** Vibe 库：编码过的 Vibe（生成时编码的会自动存进来） */
+  'vibe.import': {
+    input: { paths?: string[] };
+    output: {
+      items: import('./params').VibeLibraryItem[];
+      skipped: { name: string; reason: string }[];
+      canceled?: boolean;
+    };
+  };
+  'vibe.rename': {
+    input: { id: string; name: string };
+    output: { item: import('./params').VibeLibraryItem };
+  };
+  'vibe.delete': { input: { id: string }; output: Record<string, never> };
   'vibe.library': {
     input: Record<string, never>;
     output: { items: import('./params').VibeLibraryItem[] };
@@ -519,11 +539,17 @@ export interface CommandDefinitions {
       imageId: string;
       magnitude?: 1 | 2 | 3 | 4 | 5;
       scale?: import('./generation').EnhanceScale;
+      /** 增强用的步数；不传则用源图那一版的步数 */
+      steps?: number;
     };
     output: import('./generation').GenerationEstimate & {
       width: number;
       height: number;
       scales?: import('./generation').EnhanceScale[];
+      /** 增强：实际使用的步数、源图那一版的步数；源图为 Medium 时 stepsFixed 为 true（固定 14 步） */
+      steps?: number;
+      sourceSteps?: number;
+      stepsFixed?: boolean;
     };
   };
   'generate.upscale': {
@@ -535,6 +561,8 @@ export interface CommandDefinitions {
       imageId: string;
       magnitude: 1 | 2 | 3 | 4 | 5;
       scale: import('./generation').EnhanceScale;
+      /** 增强用的步数；不传则用源图那一版的步数 */
+      steps?: number;
     };
     output: import('./generation').GenerationJob;
   };
@@ -593,7 +621,7 @@ export interface CommandDefinitions {
     input: { baseUrl?: string; key?: string };
     output: IPC.Result<{ models: string[] | null; other: string[] }>;
   };
-  'account.refresh': { input: Record<string, never>; output: GenerationStatus };
+  'account.refresh': { input: { ifStale?: boolean }; output: GenerationStatus };
   'settings.generation.save': {
     input: Partial<Omit<GenerationSettings, 'hasToken' | 'spentDate' | 'spentToday'>>;
     output: GenerationStatus;

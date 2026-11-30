@@ -285,7 +285,7 @@ describe('AI preferences', () => {
       library: { assetsDirectory: customAssetsDirectory },
     });
     expect(() => preferences.saveLibrarySettings({ assetsDirectory: 'relative/assets' })).toThrow(
-      '绝对路径',
+      '完整路径',
     );
   });
 
@@ -316,7 +316,7 @@ describe('AI preferences', () => {
     });
     expect(() =>
       preferences.saveProductivitySettings({ recentImageDirectory: 'relative' }),
-    ).toThrow('绝对路径');
+    ).toThrow('完整路径');
   });
 });
 
@@ -470,7 +470,7 @@ describe('secret store health', () => {
             expect(error.code).toBe(`secret_${state}`);
           }
         }
-        if (state === 'denied') expect(() => save(p)).toThrow('钥匙串没有允许');
+        if (state === 'denied') expect(() => save(p)).toThrow('钥匙串未允许');
       }
       expect(storage.decryptString.mock.calls.length).toBe(probes);
       expect(fs.readFileSync(original.filePath, 'utf8')).toBe(before);
@@ -524,7 +524,7 @@ describe('secret store health', () => {
     p.saveAISettings({ apiKey: 'session-only' });
     expect(p.aiApiKey()).toBe('session-only');
     expect(p.publicSettings()).toMatchObject({ secretStore: 'ok', encryptionAvailable: false });
-    expect(() => p.saveNovelAIToken('synthetic')).toThrow('当前系统无法安全加密');
+    expect(() => p.saveNovelAIToken('synthetic')).toThrow('本机无法安全加密');
   });
   it.each(['official', 'codex'])(
     'checks the %s login even when the other mode is selected',

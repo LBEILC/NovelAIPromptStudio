@@ -516,8 +516,8 @@ app.whenReady().then(async () => {
     fs.mkdirSync(assetsDirectory, { recursive: true });
   } catch (error) {
     dialog.showErrorBox(
-      '资源库位置不可用',
-      `无法访问：${assetsDirectory}\n\n请检查磁盘或文件夹权限，然后在设置中更改位置。\n\n${error instanceof Error ? error.message : String(error)}`,
+      '图片存放位置不可用',
+      `无法访问：${assetsDirectory}\n\n请检查磁盘或文件夹权限，然后在设置中更改位置\n\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
   contentBackfill = Promise.all([
@@ -681,11 +681,12 @@ app.whenReady().then(async () => {
     }
   });
   registerCommand('storage.change', async (input, event) => {
-    if (storageMigrationActive) return { ok: false, error: '资源库正在迁移，请稍候' };
-    if (activeImports.size) return { ok: false, error: '请等待当前图片导入完成后再更改资源库位置' };
+    if (storageMigrationActive) return { ok: false, error: '图片存放位置正在迁移，请稍候' };
+    if (activeImports.size)
+      return { ok: false, error: '请等待当前图片导入完成后再更改图片存放位置' };
     const owner = BrowserWindow.fromWebContents(event.sender);
     const selection = await dialog.showOpenDialog(owner, {
-      title: '选择新的资源库位置',
+      title: '选择新的图片存放位置',
       defaultPath: path.dirname(assetsDirectory),
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -701,9 +702,9 @@ app.whenReady().then(async () => {
           : `${(current.totalBytes / 1024 / 1024).toFixed(1)} MB`;
       const confirmation = await dialog.showMessageBox(owner, {
         type: 'question',
-        title: '更改资源库位置',
-        message: `移动 ${current.fileCount} 个资源文件（${size}）并切换到新位置？`,
-        detail: `当前位置：${assetsDirectory}\n新位置：${targetDirectory}\n\n迁移完成前不会删除旧资源。`,
+        title: '更改图片存放位置',
+        message: `移动 ${current.fileCount} 个文件（${size}）并切换到新位置？`,
+        detail: `当前位置：${assetsDirectory}\n新位置：${targetDirectory}\n\n迁移完成前不会删除旧位置中的文件`,
         buttons: ['移动并切换', '取消'],
         defaultId: 0,
         cancelId: 1,
@@ -825,7 +826,7 @@ app.whenReady().then(async () => {
   });
   registerCommand('import.prepare', async (input, event) => {
     const request = { filePaths: input.paths || [] };
-    if (storageMigrationActive) return { ok: false, error: '资源库正在迁移，请稍候' };
+    if (storageMigrationActive) return { ok: false, error: '图片存放位置正在迁移，请稍候' };
     await contentBackfill;
     let filePaths = Array.isArray(request.filePaths) ? request.filePaths : [];
     if (!filePaths.length) {
@@ -980,7 +981,7 @@ app.whenReady().then(async () => {
         imported: [],
         duplicates: [],
         errors: [],
-        error: '资源库正在迁移，请稍候',
+        error: '图片存放位置正在迁移，请稍候',
       };
     }
     await contentBackfill;
@@ -1068,7 +1069,7 @@ app.whenReady().then(async () => {
         imported: [],
         duplicates: [],
         errors: [],
-        error: '资源库正在迁移，请稍候',
+        error: '图片存放位置正在迁移，请稍候',
       };
     await contentBackfill;
     let clipboardSource = null;
@@ -1169,7 +1170,7 @@ app.whenReady().then(async () => {
 
   registerCommand('trash.delete-permanently', async (input, _event) => {
     const ids = input.ids || [];
-    if (storageMigrationActive) return { ok: false, error: '资源库正在迁移，请稍候' };
+    if (storageMigrationActive) return { ok: false, error: '图片存放位置正在迁移，请稍候' };
     if (activeImports.size) return { ok: false, error: '请等待当前图片导入完成后再永久删除' };
     if (permanentDeletionActive) return { ok: false, error: '永久删除正在进行，请稍候' };
     permanentDeletionActive = true;

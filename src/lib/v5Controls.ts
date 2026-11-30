@@ -26,7 +26,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     items: [
       { tag: 'low complexity', short: '低', help: '画面简单，可能明显改变画风' },
       { tag: 'medium complexity', short: '中', help: '中等复杂度；和 Effort 的 Medium 无关' },
-      { tag: 'high complexity', short: '高', help: '一般精细插画的起点，常放在提示词末尾' },
+      { tag: 'high complexity', short: '高', help: '精细插画的常用起点，通常放在提示词末尾' },
       { tag: 'ultra complexity', short: '极高', help: '极高复杂度，会改变画风，不等于更清晰' },
     ],
   },
@@ -35,9 +35,9 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: '透明',
     exclusive: false,
     items: [
-      { tag: 'transparent background', short: '透明背景', help: '直接生成带透明背景的图' },
+      { tag: 'transparent background', short: '透明背景', help: '直接生成透明背景的图片' },
       { tag: 'has alpha', short: '透明通道', help: '画面带透明通道，常接在光效、粒子之后' },
-      { tag: 'alpha transparency', short: '半透明', help: '让物体或特效本身半透明' },
+      { tag: 'alpha transparency', short: '半透明', help: '使物体或特效本身呈半透明' },
     ],
   },
   {
@@ -45,7 +45,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: '年代感',
     exclusive: true,
     items: [
-      { tag: 'meta:novel era', short: '偏旧', help: '画风偏旧一些；实际效果可能不明显' },
+      { tag: 'meta:novel era', short: '偏旧', help: '画风略偏旧；实际效果可能不明显' },
       { tag: 'meta:golden era', short: '偏新', help: '画风稍偏现代；实际效果可能不明显' },
     ],
   },
@@ -67,7 +67,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     exclusive: false,
     items: [
       { tag: 'depthness', short: '明暗层次', help: '加强明暗塑造的深度' },
-      { tag: 'attractive male', short: '男性魅力', help: '让男性角色的外貌更有吸引力' },
+      { tag: 'attractive male', short: '男性魅力', help: '使男性角色外貌更具吸引力' },
     ],
   },
 ];

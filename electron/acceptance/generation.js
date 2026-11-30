@@ -226,13 +226,13 @@ async function runGenerationChecks({
   await wait('!!document.querySelector(".notoken:not(.leaving)")');
   await check(
     '无令牌生成显示配置引导',
-    'document.body.innerText.includes("持久令牌后，就可以在这里生成新的一版")',
+    'document.body.innerText.includes("持久令牌后，即可在此生成新版本")',
   );
   await h.screenshot('generation-no-token-guide');
   await h.key('Escape');
   await check('Esc 关闭令牌引导', '!document.querySelector(".popover:not(.leaving)")');
   await click('生成');
-  await click('去设置');
+  await click('前往设置');
   await wait('!!document.querySelector("[data-settings-section=novelai]")');
   await check(
     '生成引导打开 NovelAI 账号页',
@@ -437,10 +437,10 @@ async function runGenerationChecks({
     'document.body.innerText.includes("将使用 1024×1472")&&document.body.innerText.includes("超出免费范围")',
   );
   await click('确定');
-  await wait('document.body.innerText.includes("改成 832×1216")');
+  await wait('document.body.innerText.includes("改为 832×1216")');
   await h.screenshot('033-fix-paid-banner');
   const sizeReference = await call('reference.add-precise', { tabId, path: files[1] });
-  await click('改成 832×1216');
+  await click('改为 832×1216');
   await h.checkSoon('改回免费尺寸后横幅只提示参考费', () =>
     e(`(() => {
       const banner = document.querySelector('.gen-banner');
@@ -478,7 +478,7 @@ async function runGenerationChecks({
   await h.key('Enter');
   await check(
     '超范围 Seed 提示并恢复原值',
-    'document.body.innerText.includes("Seed 只能是 0 到 4294967295 的整数")&&document.querySelector(".seed-val").textContent==="1234567890"',
+    'document.body.innerText.includes("Seed 须为 0 到 4294967295 之间的整数")&&document.querySelector(".seed-val").textContent==="1234567890"',
   );
   await e('document.querySelector(".gen-bar button.seed-val").click()');
   await input('[aria-label="Seed"]', '0');
@@ -531,6 +531,8 @@ async function runGenerationChecks({
   }
   generationService.state.balance = 0;
   generationService.state.tier = 0;
+  generationService.state.isNegative = true;
+  generationService.state.usage = 100;
   await invoke('account.refresh');
   await wait('document.querySelector(".cost")?.classList.contains("short")');
   await check(
@@ -539,7 +541,17 @@ async function runGenerationChecks({
   );
   generationService.state.balance = 10000;
   generationService.state.tier = 3;
-  await invoke('account.refresh');
+  generationService.state.isNegative = false;
+  generationService.state.usage = 12;
+  await e("window.dispatchEvent(new Event('focus'))");
+  await wait(
+    `!!document.querySelector('.gen-bar button.seal:not([aria-disabled="true"])') && document.querySelector('.gen-bar')?.textContent.includes('用量 12%')`,
+    '切回工作台后恢复免费生成',
+  );
+  await check('外部恢复额度后，工作台自动更新余额和 V5 用量', async () => {
+    const { balance, subscription } = await invoke('account.get');
+    return balance === 10000 && subscription.usage.percent === 12 && !subscription.usage.isNegative;
+  });
   const before = await invoke('workbench.get', { tabId });
   const pending = await call('generate.start', { tabId, count: 1 });
   await wait('document.body.innerText.includes("Agent 待确认 · 1")');
@@ -871,7 +883,7 @@ async function runGenerationChecks({
   await e(
     `document.querySelector(${JSON.stringify(versionSelector)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:200}))`,
   );
-  await click('删除这一版', 'document.querySelector("[role=menu]:not(.leaving *)")');
+  await click('删除此版本', 'document.querySelector("[role=menu]:not(.leaving *)")');
   await h.until(() => !database.versions.get(linearVersion.id), '主线版本已删除');
   const mainDeleted = !!database.loadProject(linearVersion.images[0].projectId).deleted_at;
   await click('撤销', 'document.querySelector(".toast:not(.leaving)")');
@@ -961,8 +973,8 @@ async function runGenerationChecks({
     `document.querySelector('.wb-body')?.dataset.projectId===${JSON.stringify(placeholderTab.project.id)}`,
   );
   await e(`document.querySelector('[data-feature="tab-refs"]').click()`);
-  await h.checkSoon('NovelAI 原图恢复没有参考图的占位行', () =>
-    e(`document.querySelector('[data-prow]')?.textContent.includes('没有参考图')`),
+  await h.checkSoon('NovelAI 原图恢复无参考图的占位行', () =>
+    e(`document.querySelector('[data-prow]')?.textContent.includes('无参考图')`),
   );
   const withoutImage = await sendReferences(placeholderTab.id);
   await check(
@@ -1026,7 +1038,7 @@ async function runGenerationChecks({
   await e(
     `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:200}))`,
   );
-  await click('只删除这一版', 'document.querySelector("[role=menu]:not(.leaving *)")');
+  await click('仅删除此版本', 'document.querySelector("[role=menu]:not(.leaving *)")');
   await h.until(() => !database.versions.get(middle.id), '仅第三版删除完成');
   await wait(
     `!document.querySelector(${JSON.stringify(selector)}) && !!document.querySelector('[data-key="ver-${last.id}"]')`,

@@ -34,7 +34,7 @@ it('matches measured prices, allowed scales, magnitudes and separate Max sizes',
       upscalePrice(area, 1),
     ),
   ).toEqual([1, 2, 2, 3, 3, 4, 4]);
-  expect(() => upscalePrice(3145729, 1)).toThrow('图片太大');
+  expect(() => upscalePrice(3145729, 1)).toThrow('图片过大');
   const request = {
     action: 'img2img',
     model: 'nai-diffusion-5-full',

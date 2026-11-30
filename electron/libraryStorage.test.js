@@ -88,7 +88,7 @@ describe('library asset storage', () => {
         sourceDirectory: source,
         targetDirectory: path.join(source, 'nested'),
       }),
-    ).rejects.toThrow('不能互相嵌套');
+    ).rejects.toThrow('不可互相嵌套');
     expect(fs.readFileSync(path.join(occupied, 'keep.txt'), 'utf8')).toBe('keep');
   });
 });

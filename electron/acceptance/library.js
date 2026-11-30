@@ -398,7 +398,7 @@ export async function libraryChecks(env) {
     await wait('!!document.querySelector(".libp .empty")');
     await check(
       '组合包含与排除生效',
-      'document.querySelector(".libp .empty").textContent.includes("没有符合条件的图片")',
+      'document.querySelector(".libp .empty").textContent.includes("未找到符合条件的图片")',
       undefined,
       'once',
     );

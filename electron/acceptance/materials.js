@@ -2,6 +2,7 @@ import { withWorkbenchState, draftExpression, sessionExpression } from './workbe
 import { randomPoolUI } from './release186.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createEmbeddedVibeDocument } from '../vibes.js';
 import { createPromptStructure } from '../../src/lib/promptStructure.js';
 
 export async function materialsChecks({ h, mode, database, preferences }) {
@@ -33,6 +34,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
   const release = () => fetch(mode.baseUrl.replace('/v1', '/control/ai-continue'));
   let cleanupTab = '';
   let targetTab = '';
+  let importedVibe;
   const screenshot = h.screenshot;
   if (process.env.NPS_COMPARE_033) {
     const output = path.resolve('.codex-runs/033-states');
@@ -74,7 +76,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
       '整理命令丢弃改动数值权重的提案',
       'document.querySelectorAll("[data-proposal]").length===2',
     );
-    await click('接受这一处');
+    await click('接受此处');
     await h.screenshot('033-tidy-partial');
     await click('放弃其余');
     await wait(`${raw}==='film grain\\n\\numbrela\\n\\n1.2::blue hair::'`);
@@ -91,9 +93,9 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     await click('取消', 'document.querySelector(".prop-bar:not(.leaving)")');
     await release();
     await check('取消整理不写回草稿', `${raw}.startsWith('flim grain')`);
-    await click('这一块的操作', block);
+    await click('块操作', block);
     await click('存为常用块…');
-    await input('[aria-label="常用块的名字"]', '合成常用块');
+    await input('[aria-label="常用块名称"]', '合成常用块');
     await h.screenshot('033-material-save');
     await key('Enter');
     await wait('!document.querySelector(".saveblk-pop:not(.leaving)")');
@@ -127,7 +129,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
       'document.querySelector("[data-key=neg-h] [data-menu-key^=neg-]").parentElement',
     );
     await click('存为常用块…');
-    await wait('document.activeElement?.getAttribute("aria-label")==="常用块的名字"');
+    await wait('document.activeElement?.getAttribute("aria-label")==="常用块名称"');
     await key('Enter');
     await wait('!document.querySelector(".saveblk-pop:not(.leaving)")');
     const blocks = await listBlocks();
@@ -173,7 +175,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
       text: 'lowres',
     });
     await click(
-      '这个角色的操作',
+      '角色操作',
       `document.querySelector('[data-menu-key="char-${character.id}"]').parentElement`,
     );
     await click('存为角色…');
@@ -188,7 +190,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     );
     await click('整套提示词');
     await click('存为整套提示词…');
-    await input('[aria-label="整套提示词的名字"]', '合成整套');
+    await input('[aria-label="整套提示词名称"]', '合成整套');
     await key('Enter');
     await h.until(
       () => database.materials.list().some((m) => m.name === '合成整套'),
@@ -233,18 +235,31 @@ export async function materialsChecks({ h, mode, database, preferences }) {
       '套用通知撤销后恢复目标提示词和角色',
       `JSON.stringify((${draftExpression}).prompt_structure)===${JSON.stringify(JSON.stringify(beforeSet.prompt_structure))}`,
     );
+    const vibeDoc = createEmbeddedVibeDocument({
+      encoding: Buffer.alloc(128, 34).toString('base64'),
+      name: '合成编码参考',
+      model: 'nai-diffusion-4-5-full',
+    });
+    const vibeFile = path.join(mode.root, 'synthetic-reference.naiv4vibe');
+    await fs.writeFile(vibeFile, JSON.stringify(vibeDoc));
+    [importedVibe] = (await command('vibe.import', { paths: [vibeFile] })).items;
     await click('素材', 'document.querySelector(".tb")');
+    const side = 'document.querySelector(".matp .side")';
+    await click('常用块', side);
     await wait('!!document.querySelector("[data-mat]")');
     await h.screenshot('033-materials-blocks');
-    await e('document.querySelector(".mrow-h").click()');
+    await e('document.querySelector("[data-mat]").click()');
+    await wait('!!document.querySelector(".mdetail .mdet-name")');
     await h.screenshot('033-materials-expanded');
     const savedBlock = (await command('material.list', {})).items.find(
       (m) => m.name === '合成常用块',
     );
     const materialRow = (id) => `document.querySelector('[data-mat="${id}"]').parentElement`;
-    await click('编辑', materialRow(savedBlock.id));
+    const detail = 'document.querySelector(".mdetail")';
+    await e(`document.querySelector('[data-mat="${savedBlock.id}"]').click()`);
+    await click('编辑', detail);
     await input('[aria-label="素材内容"]', '1.2::red hair::, standing');
-    await click('保存', materialRow(savedBlock.id));
+    await click('保存', detail);
     await wait('!document.querySelector("[aria-label=素材内容]")');
     const editedBlock = (await command('material.list', {})).items.find(
       (m) => m.id === savedBlock.id,
@@ -256,9 +271,9 @@ export async function materialsChecks({ h, mode, database, preferences }) {
         editedBlock.uses === savedBlock.uses,
     );
     await h.screenshot('040-material-edited');
-    await click('编辑', materialRow(savedBlock.id));
+    await click('编辑', detail);
     await input('[aria-label="素材内容"]', 'smile, outdoors');
-    await click('另存为新的常用块', materialRow(savedBlock.id));
+    await click('另存为新的常用块', detail);
     await wait('!document.querySelector("[aria-label=素材内容]")');
     const copiedList = (await command('material.list', {})).items;
     const copy = copiedList.find((m) => m.name === '合成常用块 副本');
@@ -274,6 +289,58 @@ export async function materialsChecks({ h, mode, database, preferences }) {
           copiedList.findIndex((m) => m.id === savedBlock.id) + 1,
     );
     await h.screenshot('040-material-copied');
+    await e(`document.querySelector('[data-mat="${copy.id}"]').click()`);
+    await e(`${detail}.querySelector('.mlabel-add').click()`);
+    await input('[aria-label="新标签"]', '合成筛选');
+    await key('Enter');
+    await click('合成筛选', 'document.querySelector(".mfilter")');
+    await wait(
+      `document.querySelectorAll('.mgrid [data-mat]').length===1 && !!document.querySelector('[data-mat="${copy.id}"]')`,
+    );
+    await check(
+      '详情栏添加标签后可筛选到唯一的对应常用块',
+      async () =>
+        database.materials.get(copy.id)?.labels?.includes('合成筛选') &&
+        (await e(
+          `document.querySelectorAll('.mgrid [data-mat]').length===1 && !!document.querySelector('[data-mat="${copy.id}"]')`,
+        )),
+    );
+
+    await click('随机池', side);
+    await click('新建随机池');
+    await input('.mrow-rename input', '合成常用块池');
+    await key('Enter');
+    await h.until(
+      () => database.materials.list().some((m) => m.name === '合成常用块池'),
+      '随机池名称保存',
+    );
+    const pool = database.materials.list().find((m) => m.name === '合成常用块池');
+    await click('从常用块添加…', detail);
+    for (const m of [editedBlock, copy]) {
+      await e(
+        `Array.from(document.querySelectorAll('.mpool-row')).find(row=>row.querySelector('b').textContent===${JSON.stringify(m.name)}).click()`,
+      );
+    }
+    await click('加入 2 条', detail);
+    await wait('document.querySelectorAll(".mdetail .pool-it").length===2');
+    await check(
+      '从常用块加入两条后池中保留两块的内容和顺序',
+      () =>
+        JSON.stringify(database.materials.get(pool.id).entries.map((entry) => entry.text)) ===
+        JSON.stringify([editedBlock.blocks[0].content, copy.blocks[0].content]),
+    );
+    await click('添加示例图片', detail);
+    await input('[aria-label="搜索图片"]', source.name);
+    await click(source.name, 'document.querySelector(".matex-grid")');
+    await click('添加 1 张', detail);
+    await wait(`!!document.querySelector('[data-mat="${pool.id}"] .mcov.pic')`);
+    await check(
+      '从图片库添加示例后卡片显示图片封面并保存图片 ID',
+      async () =>
+        JSON.stringify(database.materials.get(pool.id).examples) === JSON.stringify([source.id]) &&
+        (await e(`!!document.querySelector('[data-mat="${pool.id}"] .mcov.pic')`)),
+    );
+    await click('常用块', side);
     await click('更多', materialRow(copy.id));
     await click('删除');
     await wait(`!document.querySelector('[data-mat="${copy.id}"]')`);
@@ -312,7 +379,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     const setRow = `document.querySelector('[data-mat="${set.id}"]')`;
     await wait(`!!${setRow}`);
     await e(`${setRow}.click()`);
-    const setSections = `${setRow}.parentElement.innerText`;
+    const setSections = `${detail}.innerText`;
     await wait(`${setSections}.includes('基础提示词')`);
     await check(
       '整套素材展开可见基础提示词和角色分节',
@@ -320,6 +387,18 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     );
     await h.screenshot('135-material-set');
     await click('Vibe', 'document.querySelector(".matp .side")');
+    await check(
+      '导入的 Vibe 在素材网格和 Vibe 库里可见且带原编码',
+      async () =>
+        (await e(
+          `document.querySelector('[data-mat="${vibeDoc.id}"]')?.textContent.includes('合成编码参考')`,
+        )) &&
+        (await command('vibe.library', {})).items.some(
+          (v) => v.id === vibeDoc.id && v.models.includes(vibeDoc.importInfo.model),
+        ) &&
+        database.vibeLibrary.get(vibeDoc.id).encodings['v4-5full'].unknown.encoding ===
+          vibeDoc.encodings['v4-5full'].unknown.encoding,
+    );
     await h.screenshot('033-materials-vibes');
     await click('图片库', 'document.querySelector(".tb")');
     await wait('!!document.querySelector(".detail .dacts")');
@@ -356,6 +435,7 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     );
   } finally {
     await release();
+    if (importedVibe) database.vibeLibrary.remove(importedVibe.id);
     preferences.saveAISettings(previous);
     for (const [id, name, custom] of originalNames)
       database.updateProjectName(id, name, custom, true);

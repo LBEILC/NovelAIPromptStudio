@@ -76,7 +76,7 @@ export async function readWorkbenchImage(
   if (!stat.isFile()) throw new Error('工作台只支持本地图片文件');
   if (!SUPPORTED_EXTENSIONS.has(path.extname(resolvedPath).toLowerCase()))
     throw new Error('工作台仅支持 PNG、JPG 和 WEBP 图片');
-  if (stat.size > MAX_IMAGE_BYTES) throw new Error('单张图片不能超过 100 MB');
+  if (stat.size > MAX_IMAGE_BYTES) throw new Error('单张图片不可超过 100 MB');
 
   const metadata = await readNovelAIMetadata(resolvedPath);
   if (!metadata.width || !metadata.height) {

@@ -537,7 +537,7 @@ function Relay({ onSaved }: { onSaved?: () => void }) {
                   {!target.stream && '，生成时无进度预览'}
                 </>
               ) : (
-                '地址无效：须以 https:// 开头，且不能包含 ? 或 #'
+                '地址无效：须以 https:// 开头，且不可包含 ? 或 #'
               )}
             </small>
           )}

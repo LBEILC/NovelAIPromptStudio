@@ -199,5 +199,5 @@ it('checks space and file changes before import and supports canceling scan imme
         folderIds: [preview.folders[0].id],
         skipNoMetadata: false,
       }),
-    ).rejects.toThrow('磁盘空间不够');
+    ).rejects.toThrow('磁盘空间不足');
   }));

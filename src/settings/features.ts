@@ -35,7 +35,7 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
     group: '工作台',
     items: [
       {
-        name: '找回提示词',
+        name: '读取提示词',
         text: '将 NovelAI 生成的图片拖入窗口、粘贴或打开，即可查看其提示词和参数',
         go: 'workbench',
         where: '工作台 · 将图片拖入窗口、按 Ctrl V 粘贴，或点击「打开图片」',
@@ -114,7 +114,7 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
       },
       {
         name: '版本和分支',
-        text: '每次生成记为新的一版，并注明修改内容；从旧版本生成会产生分支，可重命名和删除',
+        text: '每次生成记为新版本，并注明修改内容；从旧版本生成会产生分支，可重命名和删除',
         go: 'workbench',
         where: '工作台 · 右侧的版本栏',
         point: { id: 'versions', need: IMG },
@@ -154,7 +154,7 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
       },
       {
         name: '生成队列',
-        text: '生成过程中可继续添加，修改提示词后点击「加入队列」即为新的一份；如需排好多份后再一起生成，请右键「生成」并选择「加入队列，先不开始」；在标题栏打开队列，可拖动调整顺序、修改张数、暂缓和暂停',
+        text: '生成过程中可继续添加，修改提示词后点击「加入队列」即添加一项任务；如需排好多项任务后统一生成，请右键「生成」并选择「仅加入队列」；在标题栏打开队列，可拖动调整顺序、修改张数、暂缓和暂停',
         go: 'workbench',
         where: '工作台 · 生成过程中点击右下角「加入队列」；点击标题栏右侧的生成状态',
         point: { id: 'cost', tip: '生成过程中此处变为「加入队列」', need: IMG },
@@ -213,7 +213,7 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
       },
       {
         name: '导演工具',
-        text: '去背景、线稿、草图、上色、换表情、去杂物，结果记为新的一版；去背景一次得到三张，并预先显示尺寸和价格',
+        text: '去背景、线稿、草图、上色、换表情、去杂物，结果记为新版本；去背景一次得到三张，并预先显示尺寸和价格',
         go: 'workbench',
         where: '工作台 · 图片下方的操作条 · 导演工具，或右键图片',
         point: { id: 'director', need: IMG },
@@ -222,8 +222,8 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
         name: '两张图对比',
         text: '并排显示，或叠放后拖动分界线对比，下方列出两版提示词和参数的差异',
         go: 'workbench',
-        where: '工作台 · 版本栏 · 右键缩略图并选择「和当前这张对比」，或按住 Ctrl 点击两张',
-        point: { id: 'versions', tip: '右键缩略图 → 和当前这张对比', need: IMG },
+        where: '工作台 · 版本栏 · 右键缩略图并选择「与当前图片对比」，或按住 Ctrl 点击两张',
+        point: { id: 'versions', tip: '右键缩略图 → 与当前图片对比', need: IMG },
         demo: 'compare',
       },
     ],

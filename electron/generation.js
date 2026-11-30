@@ -98,7 +98,7 @@ export function normalizeVibeParameters(raw) {
     ) > images.length ||
     Array.from(images).some((x) => typeof x !== 'string' || !x)
   )
-    throw new Error('这张图的 Vibe 编码没有保存在图片里');
+    throw new Error('此图片中未保存 Vibe 编码');
   if (!images.length) return { ...raw };
   return {
     ...raw,
@@ -110,7 +110,7 @@ export function normalizeVibeParameters(raw) {
 }
 
 export function generationUnavailable(raw, model) {
-  if (!GENERATION_MODELS[model]) return '这个模型暂不支持生成';
+  if (!GENERATION_MODELS[model]) return '此模型暂不支持生成';
   try {
     normalizeVibeParameters(raw);
   } catch (error) {
@@ -120,7 +120,7 @@ export function generationUnavailable(raw, model) {
     raw.reference_image_multiple?.length &&
     !GENERATION_MODELS[model].includes('reference_image_multiple')
   )
-    return '这个模型暂不支持生成';
+    return '此模型暂不支持生成';
   return '';
 }
 
@@ -245,12 +245,12 @@ export function estimateGeneration(request, subscription, count = 1, pendingEnco
 }
 
 export function generationError(status, reason = '', source = 'NovelAI') {
-  if (status === 401) return '持久令牌无效，请在设置里更换';
+  if (status === 401) return '持久令牌无效，请在「设置 → NovelAI 账号」中重新填写';
   if (status === 402)
     return source === '中转站'
       ? `中转站返回 402（通常是余额不足）${reason ? `：${reason}` : ''}`
       : 'Anlas 不足';
-  if (status === 429) return '请求太频繁，请稍后再试';
+  if (status === 429) return '请求过于频繁，请稍后重试';
   if (status >= 500) {
     const message =
       status === 502 || status === 504
@@ -258,9 +258,9 @@ export function generationError(status, reason = '', source = 'NovelAI') {
         : status === 503
           ? `${source} 服务繁忙`
           : `${source} 服务器出错`;
-    return `${message}（HTTP ${status}）${reason ? `：${reason}` : status === 503 ? '，请稍后再试' : ''}`;
+    return `${message}（HTTP ${status}）${reason ? `：${reason}` : status === 503 ? '，请稍后重试' : ''}`;
   }
-  if (status >= 400) return `${source} 拒绝了这次请求${reason ? `：${reason}` : ''}`;
+  if (status >= 400) return `${source} 拒绝了此次请求${reason ? `：${reason}` : ''}`;
   return `无法连接到 ${source}，请检查网络`;
 }
 
@@ -351,7 +351,7 @@ export function extractGeneratedPng(buffer) {
       let found = false;
       zip.on('error', () => reject(new Error('无法读取生成结果')));
       zip.on('end', () => {
-        if (!found) reject(new Error('生成结果没有 PNG'));
+        if (!found) reject(new Error('生成结果中没有 PNG 图片'));
       });
       zip.on('entry', (entry) => {
         if (!/\.png$/i.test(entry.fileName)) return zip.readEntry();
@@ -397,12 +397,15 @@ export function createNovelAIClient({
   const errorFor = (status, reason) => {
     const error = httpError(status, reason);
     if (connection === 'relay') {
-      error.message =
-        status === 403 && /model.*(?:does not exist|maintenance)|模型不存在/i.test(reason)
-          ? '中转站没有这个模型'
-          : status === 401 || status === 403
+      if (status === 403 && /model.*(?:does not exist|maintenance)|模型不存在/i.test(reason)) {
+        error.details.machineCode = 'model_unavailable';
+        error.message = '中转站不提供此模型';
+      } else {
+        error.message =
+          status === 401 || status === 403
             ? `中转站拒绝了 Key${reason ? `：${reason}` : ''}`
             : generationError(status, reason, '中转站').replace(/^中转站 /, '中转站');
+      }
     }
     return error;
   };
@@ -545,20 +548,20 @@ export function createNovelAIClient({
             throw new Error(
               connection === 'relay'
                 ? reason
-                  ? `中转站没有返回图片：${reason}。请检查中转站地址是否完整`
-                  : '中转站没有返回图片，请检查中转站地址是否完整'
+                  ? `中转站未返回图片：${reason}，请检查中转站地址是否完整`
+                  : '中转站未返回图片，请检查中转站地址是否完整'
                 : reason
-                  ? `NovelAI 没有返回图片：${reason}`
+                  ? `NovelAI 未返回图片：${reason}`
                   : '生成结果不是有效的 ZIP',
             );
-          const safeType = serverReason({ message: contentType }, secret) || '没有 content-type';
+          const safeType = serverReason({ message: contentType }, secret) || '未知类型';
           const hex = buffer.subarray(0, 16).toString('hex').match(/../g)?.join(' ') || '';
           throw new Error(
             `${source}返回的内容无法识别（HTTP ${response.status}，${safeType}，开头 ${hex}）`,
           );
         }
       }
-      if (!final) throw new Error('生成结果没有 PNG');
+      if (!final) throw new Error('生成结果中没有 PNG 图片');
       if (!isPng(final)) final = await extractGeneratedPng(final);
       onProgress(1);
       return final;
@@ -574,12 +577,13 @@ export function createNovelAIClient({
       const response = await fetchImpl(requestUrl, {
         method: body ? 'POST' : 'GET',
         redirect: 'error',
+        ...(endpoint === '/user/subscription' ? { cache: 'no-store' } : {}),
         headers: {
           Authorization: `Bearer ${secret}`,
           ...(body ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(180000),
+        signal: AbortSignal.timeout(endpoint === '/user/subscription' ? 10000 : 180000),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -595,7 +599,7 @@ export function createNovelAIClient({
       throw new CommandError(
         'network',
         machineCode === 'proxy'
-          ? `无法通过代理连接到 ${connection === 'relay' ? '中转站' : 'NovelAI'}，请检查设置里的网络`
+          ? `无法通过代理连接到 ${connection === 'relay' ? '中转站' : 'NovelAI'}，请检查「设置 → 网络」中的配置`
           : `无法连接到 ${connection === 'relay' ? '中转站' : 'NovelAI'}，请检查网络`,
         { status: error.status || 0, machineCode },
       );
@@ -629,11 +633,7 @@ export function createNovelAIClient({
           body = await response.json().catch(() => null);
           if (Array.isArray(body?.data)) break;
         } catch (error) {
-          if (
-            error.status === 404 ||
-            (error.status === 403 && error.message === '中转站没有这个模型')
-          )
-            continue;
+          if (error.status === 404 || error.details?.machineCode === 'model_unavailable') continue;
           throw error;
         }
       }
@@ -660,7 +660,13 @@ export function createNovelAIClient({
           declared_blur_sigma: 0,
         }),
       ),
-    subscription: async () => (await send('/user/subscription')).json(),
+    subscription: async () => {
+      const response = await send('/user/subscription');
+      const data = await response.json().catch(() => null);
+      if (typeof data?.active !== 'boolean' || !Number.isFinite(data.tier))
+        throw new CommandError('response_failed', '无法读取 NovelAI 订阅信息');
+      return data;
+    },
     generate: async (request, onProgress = () => {}) => {
       const normalized = normalizeVibeParameters(request.parameters);
       validateGenerationRequest(request);

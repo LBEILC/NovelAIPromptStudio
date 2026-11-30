@@ -14,7 +14,7 @@ export function gallerySmartCollectionDefaultName(filtersValue = {}) {
   if (filters.datePreset !== 'all') parts.push(dateRangeLabel(filters));
   const nameParts = parts.slice(0, 3);
   if (filters.nsfw === 'nsfw') nameParts.push('NSFW');
-  if (filters.nsfw === 'safe') nameParts.push('不是 NSFW');
+  if (filters.nsfw === 'safe') nameParts.push('非 NSFW');
   return nameParts.join(' · ') || '\u65b0\u7684\u667a\u80fd\u6536\u85cf\u96c6';
 }
 

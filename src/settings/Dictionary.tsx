@@ -513,7 +513,7 @@ export function Dictionary({ onFindTag }: { onFindTag?: (tag: string) => void })
                 </>
               ) : d.loading ? null : q ? (
                 <div className="empty">
-                  <h3>没有找到匹配的 Tag</h3>
+                  <h3>未找到匹配的 Tag</h3>
                   <p>Tag 和译文中均不包含「{q}”。</p>
                   <div className="acts">
                     <button className="btn" onClick={() => setF({ query: '' })}>

@@ -6,8 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import yazl from 'yazl';
 import { galleryCollectionScope } from '../src/lib/galleryCollections.js';
 import { hasImageName, numberedImageNames, versionName } from '../src/lib/imageNaming.js';
-import { freeDiskBytes } from './folderImport.js';
-import { readableBytes } from './importer.js';
+import { freeDiskBytes, requireDiskSpace } from './folderImport.js';
 import { CommandError } from './commands/registry.js';
 
 export function exportSafeName(value, fallback = 'NovelAI 图片') {
@@ -130,10 +129,7 @@ export function createLibraryExport({
         (input.format === 'zip'
           ? 1024 + plan.items.reduce((sum, p) => sum + 256 + Buffer.byteLength(p.fileName) * 2, 0)
           : 0);
-      if (needed > available)
-        throw new Error(
-          `磁盘空间不够：需要 ${readableBytes(needed)}，还剩 ${readableBytes(available)}`,
-        );
+      requireDiskSpace(needed, available);
       signal.throwIfAborted();
       let target;
       if (input.format === 'folder') {

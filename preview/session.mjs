@@ -96,7 +96,9 @@ export async function createSession(services, images, emit, empty = false) {
     adapter.handlers,
     chatGPTCommands(chatGPT, preferences, async () => {}),
   );
+  let demoVibe = 0;
   const commands = await createCommands({
+    selectVibeFiles: async () => (images.length ? [images[demoVibe++ % images.length]] : null),
     directory,
     version: 'preview',
     database,
@@ -341,6 +343,81 @@ export async function createSession(services, images, emit, empty = false) {
         character = current.document.scopes.find((s) => s.scope.characterId);
       }
       await call('material.save', { tabId, scope: character.scope.key, name: '雨中旅人' });
+      // 素材页的网格要看得出样子，多存几块常用块，带标签；一部分有示例图片，一部分是文字卡
+      {
+        const seeded = [
+          [
+            '水彩厚涂',
+            'watercolor (medium), thick painting, soft edges, pastel colors, paper texture',
+            ['画风'],
+            [3, 5],
+          ],
+          [
+            '电影感光影',
+            'cinematic lighting, rim light, depth of field, volumetric lighting, lens flare',
+            ['画风', '光影'],
+            [],
+          ],
+          [
+            '雨夜街头',
+            'night, rain, city street, neon lights, wet ground, reflection, puddle',
+            ['场景'],
+            [6],
+          ],
+          [
+            '森林小径',
+            'forest, path, sunlight filtering through trees, moss, ferns, dappled light',
+            ['场景'],
+            [],
+          ],
+          [
+            '水手服',
+            'serafuku, pleated skirt, red neckerchief, white thighhighs, loafers',
+            ['服饰'],
+            [8, 9, 10],
+          ],
+          ['回眸', 'looking back, from behind, over shoulder, hair flowing, wind', ['动作'], [11]],
+          [
+            '路灯下的构图',
+            'A girl stands under a streetlight in the rain, holding a transparent umbrella, the city lights blurred behind her.',
+            ['构图', '场景'],
+            [],
+          ],
+        ];
+        await call('prompt.set', {
+          tabId,
+          scope: 'base:prompt',
+          text: seeded.map(([, text]) => text).join('\n\n'),
+        });
+        for (const [i, [name]] of seeded.entries())
+          await call('material.save', { tabId, scope: 'base:prompt', block: i, name });
+        await call('prompt.set', {
+          tabId,
+          scope: 'base:prompt',
+          text: '1girl, blue hair, umbrela\n\nstanding, looking at veiwer\n\nsoft lighting, flim grain',
+        });
+        const saved = (await call('material.list')).items;
+        for (const [name, , labels, examples] of seeded) {
+          const item = saved.find((m) => m.name === name);
+          await call('material.meta', {
+            id: item.id,
+            labels,
+            examples: examples.map((i) => cards[i].id),
+          });
+        }
+        for (const [name, labels, examples] of [
+          ['人物与雨伞', ['角色'], [2, 4]],
+          ['柔光与胶片', ['画风', '光影'], []],
+        ]) {
+          const item = saved.find((m) => m.name === name);
+          if (item)
+            await call('material.meta', {
+              id: item.id,
+              labels,
+              examples: examples.map((i) => cards[i].id),
+            });
+        }
+      }
       for (const [name, text] of [
         [
           '画师池',

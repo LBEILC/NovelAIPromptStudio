@@ -332,7 +332,7 @@ export function setPromptBlockType(
   index: number,
   type: BlockType,
 ): PromptSection {
-  if (section.blocks[index]?.type === 'random') throw new TypeError('随机块不能改为普通块');
+  if (section.blocks[index]?.type === 'random') throw new TypeError('随机块不可转为普通块');
   const next = replaceBlockContent(section, index, section.blocks[index]?.content ?? '', type);
   return {
     ...next,

@@ -467,7 +467,7 @@ describe('reference encoding and pricing', () => {
       vibeExtra: 0,
     });
     p.references.vibes = Array.from({ length: 5 }, () => ({}));
-    await expect(buildProjectRequest(p, blankLibrary)).rejects.toThrow('不能同时');
+    await expect(buildProjectRequest(p, blankLibrary)).rejects.toThrow('不可同时');
   });
   for (const [model, steps, price] of [
     ['nai-diffusion-4-5-full', 23, 17],

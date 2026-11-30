@@ -88,7 +88,7 @@ export function useTidy(p: {
       setItems(result.changes);
       setCurrent(0);
       if (!result.changes.length) {
-        notify({ text: '没有需要整理的地方' });
+        notify({ text: '无需整理' });
         p.onProposalChange?.(false);
       }
     } catch (error) {
@@ -166,12 +166,12 @@ export function useTidy(p: {
       aria-disabled={!target || running || open || !p.tabId || undefined}
       data-tip={
         !target
-          ? '整理（AI）：请先在设置的"AI 服务"中完成配置'
+          ? '整理（AI）：请先在「设置 → AI 服务」中完成配置'
           : running
             ? '正在整理'
             : open
-              ? '先处理 AI 提案'
-              : '整理（AI）：重新分块、改判块的类型、修正明显的错误'
+              ? '请先处理 AI 提案'
+              : '整理（AI）：重新分块、调整块类型、修正明显错误'
       }
       onClick={() => {
         if (!target || running || open || !p.tabId) return;
@@ -198,8 +198,8 @@ export function useTidy(p: {
           ask
             ? {
                 title: '用 AI 整理提示词？',
-                body: `会把这张图的提示词发给你在设置里配置的 AI 服务（${target}）。`,
-                tail: '只调整分块、块的类型和明显的错误（拼写、没配对的括号和 ::、混进 Tag 里的句子），不增删 Tag，不改权重。结果先列出来，由你逐处决定是否接受。',
+                body: `将把此图的提示词发送给你在设置中配置的 AI 服务（${target}）`,
+                tail: '仅调整分块、块类型和明显错误（拼写、未配对的括号和 ::、混入 Tag 的句子），不增删 Tag，不修改权重。结果将逐处列出，由你决定是否接受',
                 ok: '开始整理',
               }
             : null
@@ -215,7 +215,7 @@ export function useTidy(p: {
             <div className="pb-row">
               <span className="spin" />
               <b>正在整理提示词</b>
-              <span className="muted">发给 {target}</span>
+              <span className="muted">发送给 {target}</span>
               <span className="sp" />
               <button className="btn quiet sm" onClick={cancel}>
                 取消
@@ -231,7 +231,7 @@ export function useTidy(p: {
               <Icon name="sparkling-2-line" />
               <b>AI 提案</b>
               <span className="muted">
-                整理 · {items.length} 处{left < items.length ? ` · 还剩 ${left}` : ''}
+                整理 · {items.length} 处{left < items.length ? ` · 剩余 ${left}` : ''}
               </span>
               <span className="sp" />
               <button
@@ -318,7 +318,7 @@ export function useTidy(p: {
           <span className="pw-t">
             <b>
               {x.title}
-              {retype && pending ? ` · 原来是${x.type === 'tags' ? '段落' : 'Tag 块'}` : ''}
+              {retype && pending ? ` · 原为${x.type === 'tags' ? '段落' : 'Tag 块'}` : ''}
             </b>
             <span>{x.reason}</span>
           </span>
@@ -327,7 +327,7 @@ export function useTidy(p: {
               <span className="row" key="todo" data-enter="fade">
                 <button
                   className="btn quiet sm icon"
-                  aria-label="放弃这一处"
+                  aria-label="放弃此处"
                   onClick={(e) => (
                     e.stopPropagation(),
                     decide(items.map((y) => (y === x ? { ...y, decision: false } : y)))
@@ -337,7 +337,7 @@ export function useTidy(p: {
                 </button>
                 <button
                   className="btn sm icon"
-                  aria-label="接受这一处"
+                  aria-label="接受此处"
                   onClick={(e) => (
                     e.stopPropagation(),
                     decide(items.map((y) => (y === x ? { ...y, decision: true } : y)))
@@ -358,7 +358,7 @@ export function useTidy(p: {
                 )}
                 <button
                   className="btn quiet sm"
-                  data-tip="改回待定"
+                  data-tip="恢复为待定"
                   onClick={(e) => (
                     e.stopPropagation(),
                     setItems(items.map((y) => (y === x ? { ...y, decision: undefined } : y)))

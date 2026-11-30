@@ -14,7 +14,7 @@ export function copySecret(kind, preferences, clipboard) {
   } catch {
     return { ok: false, error: `读不出已保存的${name}，请重新填写` };
   }
-  if (!value) return { ok: false, error: `还没有保存${name}` };
+  if (!value) return { ok: false, error: `尚未保存${name}` };
   try {
     clipboard.writeText(value);
     return { ok: true };

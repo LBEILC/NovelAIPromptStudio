@@ -69,10 +69,10 @@ export function ParamsPane({
     <div className="doc pdoc">
       <p className="help pnote">
         {vn === '起点'
-          ? `参数取自${tab.project?.paramsSource === 'defaults' ? '默认设置' : '上次生成的设置'}，改过的会标出来。`
-          : `参数取自${vn}，改过的会标出来，生成时只改这些。`}
+          ? `参数取自${tab.project?.paramsSource === 'defaults' ? '默认设置' : '上次生成的设置'}，修改过的参数会标出`
+          : `参数取自${vn}，修改过的参数会标出，生成时仅更改这些参数`}
         {keptList.length > 0 &&
-          `原图里还有 ${keptList.length} 项界面上不能改的参数，原样带上，见最下面。`}
+          `。原图中另有 ${keptList.length} 项界面上无法修改的参数，生成时保持不变，见底部`}
       </p>
       <div className="sec-h">模型</div>
       {row(
@@ -89,18 +89,18 @@ export function ParamsPane({
               label: c.name,
               checked: m === p.model,
               disabled: over
-                ? `这一版有 ${chars.length} 个角色，${c.name} 最多 ${c.maxCharacters} 个`
+                ? `此版本有 ${chars.length} 个角色，${c.name} 最多支持 ${c.maxCharacters} 个`
                 : offered && !offered.includes(m)
-                  ? '中转站没有这个模型'
+                  ? '中转站不提供此模型'
                   : undefined,
               onSelect: () => m !== p.model && void setParams({ model: m }),
             };
           })}
         />,
         p.model === b.model
-          ? '换了模型就是新的一版'
+          ? '更换模型后将生成新版本'
           : originalModel
-            ? `原图是 ${modelName(originalModel)}`
+            ? `原图为 ${modelName(originalModel)}`
             : undefined,
       )}
       <div className="sec-h">采样</div>
@@ -113,16 +113,16 @@ export function ParamsPane({
             label="Effort"
             items={[
               ['High', 'High', ''],
-              ['Medium', 'Medium', highOnly ? '有精确参考时只能用 High，去掉精确参考后才能选' : ''],
+              ['Medium', 'Medium', highOnly ? '使用精确参考时仅支持 High，移除精确参考后可选' : ''],
             ]}
             disabled={highOnly ? ['Medium'] : []}
             value={p.effort || 'High'}
             onChange={(effort) => void setParams({ effort })}
           />,
           med
-            ? '固定 14 步，不用自定义的负面提示词；用量更少'
+            ? '固定 14 步，不使用自定义负面提示词；用量更少'
             : highOnly
-              ? '有精确参考时只能用 High'
+              ? '使用精确参考时仅支持 High'
               : undefined,
         )}
       {row(
@@ -142,7 +142,7 @@ export function ParamsPane({
           onChange={(steps) => void setParams({ steps })}
         />,
         med ? undefined : p.steps > FREE_STEPS ? (
-          <span className="warn">超过 {FREE_STEPS} 步不在免费范围</span>
+          <span className="warn">超过 {FREE_STEPS} 步不在免费范围内</span>
         ) : (
           `${FREE_STEPS} 步以内免费`
         ),
@@ -222,7 +222,7 @@ export function ParamsPane({
           value={p.quality}
           onChange={(quality) => void setParams({ quality })}
         />,
-        '加在提示词最后',
+        '添加到提示词末尾',
       )}
       {row(
         'uc',
@@ -232,14 +232,14 @@ export function ParamsPane({
           label="负面预设"
           value={med ? MEDIUM_FIXED.uc : p.uc}
           off={med}
-          tip="Medium 固定用 Heavy"
+          tip="Medium 固定使用 Heavy"
           items={(caps?.ucPresets || []).map((u) => ({
             label: u,
             checked: u === p.uc,
             onSelect: () => void setParams({ uc: u }),
           }))}
         />,
-        '加在负面提示词最前面',
+        '添加到负面提示词开头',
       )}
       <div className="sec-h">
         角色位置
@@ -303,12 +303,12 @@ export function ParamsPane({
           </Expand>
         </>
       ) : (
-        <p className="help pnote">在“提示词”里添加角色后，可以指定每个角色在画面里的位置。</p>
+        <p className="help pnote">在「提示词」中添加角色后，可指定每个角色在画面中的位置</p>
       )}
       {keptList.length > 0 && (
         <>
           <div className="sec-h kept-h">
-            原样带上的参数<span className="muted">{keptList.length} 项</span>
+            保持不变的参数<span className="muted">{keptList.length} 项</span>
             <span className="acts" style={{ marginLeft: 'auto' }}>
               <button className="btn quiet sm" aria-expanded={kept} onClick={() => setKept(!kept)}>
                 {kept ? '收起' : '显示'}

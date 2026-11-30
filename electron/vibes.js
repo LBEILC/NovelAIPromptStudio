@@ -40,6 +40,8 @@ function normalizedModel(value = '') {
 export function modelKey(value = '') {
   const model = normalizedModel(value);
   return {
+    'nai-diffusion-5-full': 'v5full',
+    'nai-diffusion-5-curated': 'v5curated',
     'nai-diffusion-4-full': 'v4full',
     'nai-diffusion-4-curated-preview': 'v4curated',
     'nai-diffusion-4-5-full': 'v4-5full',

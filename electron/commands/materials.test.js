@@ -112,7 +112,7 @@ it('rejects empty text, invalid indices, invalid negative targets and conflictin
   const character = save({ kind: 'character' });
   const before = store.list();
   for (const text of ['', ' \n '])
-    expect(() => update({ id: block.id, text })).toThrow('素材内容不能为空');
+    expect(() => update({ id: block.id, text })).toThrow('素材内容不可为空');
   for (const input of [
     { id: block.id, text: '' },
     { id: block.id, text: ' \n ' },
@@ -134,7 +134,7 @@ it('denies Agent and CLI callers before changing data', () => {
   for (const source of ['agent', 'cli'])
     expect(() =>
       validateCommand('material.update', { id: original.id, text: 'smile' }, source),
-    ).toThrow('只供软件界面');
+    ).toThrow('仅供软件界面');
   expect(store.get(original.id)).toEqual(original);
 });
 

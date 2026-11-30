@@ -315,7 +315,7 @@ function Body({
       });
       setFocus(0);
       notify({
-        text: `已把 ${ids.length} 张移入回收站`,
+        text: `已将 ${ids.length} 张移入回收站`,
         action: {
           label: '撤销',
           // 撤销后重新读这一版，放回来的图回到网格（挑图已经关了就不再打开）
@@ -358,7 +358,7 @@ function Body({
           <Kbd keys="空格" />
           <span>保留</span>
           <Kbd keys="X" />
-          <span>不要</span>
+          <span>舍弃</span>
           <Kbd keys="0" />
           <span>取消</span>
           <Kbd keys="Enter" />
@@ -378,7 +378,7 @@ function Body({
         className="pick-grid scroll"
         role="listbox"
         aria-multiselectable="true"
-        aria-label="这一版的图"
+        aria-label="此版本的图片"
       >
         {rows.map((r) => (
           <div key={r.start} className="pick-row" style={{ height: r.height }}>
@@ -439,25 +439,25 @@ function Body({
             </button>
             <button className="btn quiet sm" onClick={() => apply('drop')}>
               <Icon name="close-line" />
-              不要
+              舍弃
             </button>
             <span className="help key-hint">
               <Kbd keys="空格" />
               <span>保留</span>
               <Kbd keys="X" />
-              <span>不要</span>
+              <span>舍弃</span>
             </span>
           </>
         }
       />
       <div className="viewer-bar pick-bar">
         <span className="pick-count mono">
-          保留 <b>{keep}</b> · 不要 <b>{drop}</b> · 未定 <b>{unsure}</b>
+          保留 <b>{keep}</b> · 舍弃 <b>{drop}</b> · 未定 <b>{unsure}</b>
         </span>
         <span className="sp" />
         <label className="pick-unsure">
-          <Switch on={withUnsure} onChange={setWithUnsure} label="未定的也一起" />
-          未定的也一起
+          <Switch on={withUnsure} onChange={setWithUnsure} label="包括未定项" />
+          包括未定项
         </label>
         <button
           className={`btn danger sm ${busy ? 'loading' : ''}`}
@@ -466,7 +466,7 @@ function Body({
         >
           {busy && <Icon name="loader-4-line" />}
           {targets.length
-            ? `把${withUnsure ? '不要和未定' : '不要'}的 ${targets.length} 张移入回收站`
+            ? `将${withUnsure ? '舍弃和未定' : '舍弃'}的 ${targets.length} 张移入回收站`
             : '移入回收站'}
         </button>
       </div>
@@ -483,7 +483,7 @@ const badge = (m?: Mark) =>
   ) : m === 'drop' ? (
     <>
       <Icon name="close-line" />
-      不要
+      舍弃
     </>
   ) : (
     '未定'

@@ -204,7 +204,7 @@ describe('generation request contract', () => {
     expect(r.parameters.tag_hint_qt).toBe(vibe.tag_hint_qt);
     expect(
       generationUnavailable({ ...vibe, reference_image_multiple: [] }, 'nai-diffusion-4-5-full'),
-    ).toContain('编码没有');
+    ).toContain('未保存 Vibe 编码');
   });
   it('allows reference metadata without images and rejects unknown models', () => {
     expect(generationUnavailable({ ...raw, director_reference_strengths: [1] }, model)).toBe('');
@@ -486,11 +486,11 @@ describe('model request compatibility and HTTP failures', () => {
     }
   });
   it.each([
-    [401, '持久令牌无效，请在设置里更换'],
+    [401, '持久令牌无效，请在「设置 → NovelAI 账号」中重新填写'],
     [402, 'Anlas 不足'],
-    [400, 'NovelAI 拒绝了这次请求：Invalid sampler'],
-    [422, 'NovelAI 拒绝了这次请求：Invalid sampler'],
-    [429, '请求太频繁，请稍后再试'],
+    [400, 'NovelAI 拒绝了此次请求：Invalid sampler'],
+    [422, 'NovelAI 拒绝了此次请求：Invalid sampler'],
+    [429, '请求过于频繁，请稍后重试'],
     [500, 'NovelAI 服务器出错（HTTP 500）：Invalid sampler'],
     [502, 'NovelAI 暂时无法访问（HTTP 502）：Invalid sampler'],
     [503, 'NovelAI 服务繁忙（HTTP 503）：Invalid sampler'],
@@ -511,7 +511,7 @@ describe('model request compatibility and HTTP failures', () => {
   it.each([
     [500, 'NovelAI 服务器出错（HTTP 500）'],
     [502, 'NovelAI 暂时无法访问（HTTP 502）'],
-    [503, 'NovelAI 服务繁忙（HTTP 503），请稍后再试'],
+    [503, 'NovelAI 服务繁忙（HTTP 503），请稍后重试'],
     [504, 'NovelAI 暂时无法访问（HTTP 504）'],
     [507, 'NovelAI 服务器出错（HTTP 507）'],
   ])('reports status %s without a server reason', async (status, message) => {
@@ -556,12 +556,12 @@ describe('model request compatibility and HTTP failures', () => {
           ),
       });
       const error = await client.generate(buildGenerationRequest(raw, model)).catch((e) => e);
-      expect(error.message).toContain('NovelAI 拒绝了这次请求');
+      expect(error.message).toContain('NovelAI 拒绝了此次请求');
       for (const value of ['private-token', 'Bearer abc', 'https://'])
         expect(error.message).not.toContain(value);
     }
     expect(generationError(0)).toBe('无法连接到 NovelAI，请检查网络');
-    expect(generationError(403)).toBe('NovelAI 拒绝了这次请求');
+    expect(generationError(403)).toBe('NovelAI 拒绝了此次请求');
   });
   it('exposes bounded status classifications without interpreting a network outage as bad credentials', async () => {
     for (const [status, code, machineCode] of [
@@ -587,7 +587,7 @@ describe('model request compatibility and HTTP failures', () => {
     });
     const error = await client.subscription().catch((error) => error);
     expect(error).toMatchObject({ code: 'network', details: { status: 0, machineCode: 'proxy' } });
-    expect(error.message).toBe('无法通过代理连接到 NovelAI，请检查设置里的网络');
+    expect(error.message).toBe('无法通过代理连接到 NovelAI，请检查「设置 → 网络」中的配置');
     expect(error.message).not.toContain('secret');
   });
 });

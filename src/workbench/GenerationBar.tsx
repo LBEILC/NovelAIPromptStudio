@@ -45,7 +45,7 @@ export function GenerationSetup({ onConfigure }: { onConfigure: () => void }) {
         className="popover notoken"
         label="配置 NovelAI 账号"
       >
-        <p>在"设置 → NovelAI 账号"里填入持久令牌后，就可以在这里生成新的一版。</p>
+        <p>在「设置 → NovelAI 账号」中填写持久令牌后，即可在此生成新版本</p>
         <div className="row nt-acts">
           <span className="sp" />
           <button
@@ -55,7 +55,7 @@ export function GenerationSetup({ onConfigure }: { onConfigure: () => void }) {
               onConfigure();
             }}
           >
-            去设置
+            前往设置
           </button>
         </div>
       </Pop>
@@ -97,7 +97,11 @@ function GenBusy({
       <button
         className="btn quiet sm icon"
         aria-label={job.stop ? '正在停止' : '停止'}
-        data-tip={job.stop ? '正在停止：做完这张就停' : '停止：做完这张就停，这一份剩下的不发'}
+        data-tip={
+          job.stop
+            ? '正在停止：完成当前图片后停止'
+            : '停止：完成当前图片后停止，此任务的其余图片不再发送'
+        }
         disabled={job.stop}
         onClick={() => void invokeUI('generate.stop', { id: job.id })}
       >
@@ -224,7 +228,7 @@ export function GenerationBar({
     if (save) {
       if (!v) setSeed(null);
       else if (/^\d+$/.test(v) && Number(v) <= 4294967295) setSeed(Number(v));
-      else notify({ text: 'Seed 只能是 0 到 4294967295 的整数', tone: 'error' });
+      else notify({ text: 'Seed 须为 0 到 4294967295 之间的整数', tone: 'error' });
     }
     setSeedText(null);
   };
@@ -233,13 +237,13 @@ export function GenerationBar({
     if (!v) setSeed(null);
     else if (/^\d+$/.test(v) && Number(v) <= 4294967295) setSeed(Number(v));
     else {
-      notify({ text: 'Seed 只能是 0 到 4294967295 的整数', tone: 'error' });
+      notify({ text: 'Seed 须为 0 到 4294967295 之间的整数', tone: 'error' });
       setSeedDraft(seed === null ? '' : String(seed));
     }
   };
   const go = async (hold = false) => {
     if (proposal) {
-      notify({ text: '先接受或放弃 AI 提案，再生成' });
+      notify({ text: '请先接受或放弃 AI 提案' });
       return;
     }
     setStarting(true);
@@ -257,7 +261,7 @@ export function GenerationBar({
       });
       if (pausedHere)
         notify({
-          text: '已加入队列，先不生成。其余几份排好后，在标题栏点开队列，点“继续”',
+          text: '已加入队列，暂不生成。其余任务添加完成后，请在标题栏打开队列并点击「继续」',
         });
     } catch (e) {
       if (pausedHere) void invokeUI('generate.resume', {}).catch(() => {});
@@ -307,9 +311,9 @@ export function GenerationBar({
   const goTip =
     unavailable ||
     (short
-      ? '余额不够'
+      ? '余额不足'
       : held
-        ? '队列已暂停：只排进队列，先不生成；在标题栏的队列里点“继续”开始'
+        ? '队列已暂停：仅加入队列，暂不生成；在标题栏的队列中点击「继续」开始'
         : busyElsewhere
           ? '已有任务在生成，将排在其后'
           : '');
@@ -346,16 +350,15 @@ export function GenerationBar({
                 : continuous
                   ? `每张 ${cost} Anlas`
                   : `将消耗 ${cost} Anlas`}
-              。
             </span>
             {!free(w, h) && (
               <button className="btn sm" onClick={() => void choose(fix[1], fix[2])}>
-                改成 {fix[1]}×{fix[2]}
+                改为 {fix[1]}×{fix[2]}
               </button>
             )}
             {steps > 28 && params && (
               <button className="btn sm" onClick={() => void setSteps28()}>
-                改成 28 步
+                改为 28 步
               </button>
             )}
           </div>
@@ -431,7 +434,7 @@ export function GenerationBar({
                 ) : (
                   <button
                     className={`seed-val mono ${seed === null ? 'rand' : ''}`}
-                    data-tip="点击输入 Seed，清空就是随机"
+                    data-tip="点击输入 Seed，留空则随机"
                     onClick={() => setSeedText(seed === null ? '' : String(seed))}
                   >
                     {seed ?? '随机'}
@@ -490,7 +493,7 @@ export function GenerationBar({
                   />
                 </label>
                 <span className="help">
-                  固定时用这里的数值，清空就是随机。只收 0 到 4294967295 的整数。
+                  固定时使用此数值，留空则随机。须为 0 到 4294967295 之间的整数
                 </span>
               </Pop>
               <button
@@ -508,8 +511,8 @@ export function GenerationBar({
                 className={`stepper count-step ${continuous ? 'cont' : ''}`}
                 data-tip={
                   continuous
-                    ? '持续生成，直到点"停止"。请求仍逐张发送'
-                    : '张数：没有上限，点数字可以直接输入。请求逐张发送；张数多时相当于连续生成，NovelAI 要求生成由人的操作发起，风险由你自行判断'
+                    ? '持续生成，直到点击「停止」。请求仍逐张发送'
+                    : '张数：不设上限，点击数字可直接输入。请求逐张发送；张数较多时相当于连续生成，NovelAI 要求生成由用户操作发起，风险由你自行判断'
                 }
               >
                 <span
@@ -598,7 +601,7 @@ export function GenerationBar({
                 const j = value.job;
                 const progress = j
                   ? j.stop
-                    ? `${busyVerb(j.operation)} ${stepOf(j)} · 做完这张停`
+                    ? `${busyVerb(j.operation)} ${stepOf(j)} · 完成当前图片后停止`
                     : j.continuous
                       ? `生成中 · 第 ${j.index} 张`
                       : `${busyVerb(j.operation)} ${stepOf(j)}`
@@ -611,8 +614,8 @@ export function GenerationBar({
                         className="cost"
                         data-tip={
                           lastQuota != null
-                            ? '上一张在中转站扣的额度，数字和它网站上显示的一样'
-                            : '中转站按它自己的价格计费'
+                            ? '上一张图片在中转站扣除的额度，与中转站网站显示的数值一致'
+                            : '中转站按其自身价格计费'
                         }
                       >
                         <b>中转站</b>
@@ -628,9 +631,9 @@ export function GenerationBar({
                         className={`cost ${short ? 'short' : ''}`}
                         data-tip={
                           short
-                            ? '余额不够'
+                            ? '余额不足'
                             : j
-                              ? `${progress} · 这一份已消耗 ${j.spentKnown ? `${j.spent} Anlas` : '未知'} · ${sub}`
+                              ? `${progress} · 此任务已消耗 ${j.spentKnown ? `${j.spent} Anlas` : '未知'} · ${sub}`
                               : sub
                         }
                       >
@@ -647,7 +650,9 @@ export function GenerationBar({
                           off,
                           tip:
                             unavailable ||
-                            (short ? '余额不够' : '按现在的草稿和张数再排一份，排在后面'),
+                            (short
+                              ? '余额不足'
+                              : '按当前草稿和张数再添加一项任务，排在现有任务之后'),
                           onClick: () => void go(),
                         }}
                       />
@@ -681,9 +686,9 @@ export function GenerationBar({
         onClose={() => setGoMenu(null)}
         items={[
           {
-            label: '加入队列，先不开始',
+            label: '仅加入队列',
             icon: 'pause-line',
-            tip: '先排好几份再一起生成：暂停队列，排好后在标题栏的队列里点“继续”',
+            tip: '排好多项任务后统一生成：暂停队列，添加完成后在标题栏的队列中点击「继续」',
             onSelect: () => void go(true),
           },
         ]}
@@ -776,10 +781,10 @@ export function GenerationBar({
             </div>
             <div className="size-note">
               {!cOk ? (
-                <span className="help danger">填写宽和高</span>
+                <span className="help danger">请填写宽和高</span>
               ) : cBig ? (
                 <span className="help danger">
-                  {cFixed ? `将使用 ${cw}×${ch} · ` : ''}超过 NovelAI 的上限：面积最大 1536×2048
+                  {cFixed ? `将使用 ${cw}×${ch} · ` : ''}超出 NovelAI 的上限：面积最大为 1536×2048
                 </span>
               ) : relay ? (
                 cFixed ? (
@@ -796,7 +801,7 @@ export function GenerationBar({
                   {customEstimate?.perImage ?? '…'} Anlas
                 </span>
               )}
-              <span className="help">宽和高取 64 的倍数</span>
+              <span className="help">宽和高须为 64 的倍数</span>
             </div>
             <div className="row">
               <span className="help key-hint">
@@ -811,7 +816,7 @@ export function GenerationBar({
               </button>
               <button
                 className={`btn ink sm ${cGo ? '' : 'is-off'}`}
-                data-tip={cBig ? '面积最大 1536×2048' : undefined}
+                data-tip={cBig ? '面积最大为 1536×2048' : undefined}
                 onClick={() => cGo && void choose(cw, ch)}
               >
                 确定

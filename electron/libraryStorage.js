@@ -76,14 +76,14 @@ async function collectFiles(rootDirectory) {
   const files = [];
   const walk = async (directory, relativeDirectory = '') => {
     for (const entry of await directoryEntries(directory)) {
-      if (entry.isSymbolicLink()) throw new Error('资源库包含符号链接，无法安全迁移');
+      if (entry.isSymbolicLink()) throw new Error('图片存放位置中包含快捷方式或链接，无法安全迁移');
       const relativePath = path.join(relativeDirectory, entry.name);
       const absolutePath = path.join(directory, entry.name);
       if (entry.isDirectory()) await walk(absolutePath, relativePath);
       else if (entry.isFile()) {
         const stat = await promises.stat(absolutePath);
         files.push({ absolutePath, relativePath, size: stat.size });
-      } else throw new Error(`资源库包含不支持的文件类型：${relativePath}`);
+      } else throw new Error(`图片存放位置中包含不支持的文件类型：${relativePath}`);
     }
   };
   await walk(rootDirectory);
@@ -103,7 +103,7 @@ export async function describeAssetDirectory(directory) {
 async function ensureEmptyWritableDirectory(directory) {
   await promises.mkdir(directory, { recursive: true });
   const entries = await directoryEntries(directory);
-  if (entries.length) throw new Error('请选择一个空文件夹作为新的资源库位置');
+  if (entries.length) throw new Error('请选择空文件夹作为新的图片存放位置');
   const probe = path.join(directory, `.novelai-write-test-${crypto.randomUUID()}`);
   await promises.writeFile(probe, 'ok', { flag: 'wx' });
   await promises.rm(probe, { force: true });
@@ -129,16 +129,16 @@ export async function migrateAssetDirectory({
     return { ...(await describeAssetDirectory(source)), noChange: true, cleanupWarning: '' };
   }
   if (source === path.parse(source).root || target === path.parse(target).root)
-    throw new Error('不能把磁盘根目录直接用作资源库位置');
+    throw new Error('不可将磁盘根目录用作图片存放位置');
   if (isPathInside(source, target) || isPathInside(target, source))
-    throw new Error('新旧资源库位置不能互相嵌套');
+    throw new Error('新旧图片存放位置不可互相嵌套');
 
   const sourceStat = await promises
     .lstat(source)
     .catch((error) => (error?.code === 'ENOENT' ? null : Promise.reject(error)));
-  if (!sourceStat) throw new Error('当前资源库不存在或不可访问，请先恢复原磁盘或文件夹');
-  if (sourceStat?.isSymbolicLink()) throw new Error('当前资源库是符号链接，无法安全迁移');
-  if (sourceStat && !sourceStat.isDirectory()) throw new Error('当前资源库位置不是文件夹');
+  if (!sourceStat) throw new Error('当前图片存放位置不存在或无法访问，请先恢复原磁盘或文件夹');
+  if (sourceStat?.isSymbolicLink()) throw new Error('当前图片存放位置是链接，无法安全迁移');
+  if (sourceStat && !sourceStat.isDirectory()) throw new Error('当前图片存放位置不是文件夹');
   await ensureEmptyWritableDirectory(target);
 
   const files = sourceStat ? await collectFiles(source) : [];
@@ -156,7 +156,7 @@ export async function migrateAssetDirectory({
       await promises.mkdir(path.dirname(destination), { recursive: true });
       await promises.copyFile(file.absolutePath, destination, fs.constants.COPYFILE_EXCL);
       const copied = await promises.stat(destination);
-      if (copied.size !== file.size) throw new Error(`资源校验失败：${file.relativePath}`);
+      if (copied.size !== file.size) throw new Error(`文件复制后内容不一致：${file.relativePath}`);
       completed += 1;
       bytesCopied += file.size;
       onProgress({ phase: 'copying', completed, total: files.length, bytesCopied, totalBytes });
@@ -180,7 +180,7 @@ export async function migrateAssetDirectory({
     try {
       await promises.rm(source, { recursive: true, force: true });
     } catch (error) {
-      cleanupWarning = `新位置已经启用，但旧资源没有完全清理：${error instanceof Error ? error.message : String(error)}`;
+      cleanupWarning = `新位置已启用，但旧位置中的文件未完全清理：${error instanceof Error ? error.message : String(error)}`;
     }
   }
   onProgress({ phase: 'complete', completed, total: files.length, bytesCopied, totalBytes });

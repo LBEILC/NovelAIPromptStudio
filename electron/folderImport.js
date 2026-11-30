@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { Worker } from 'node:worker_threads';
 import { hashFile, importImage } from './assets.js';
+import { readableBytes } from './importer.js';
 
 const natural = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 const images = /\.(png|jpe?g|webp)$/i;
@@ -23,7 +24,10 @@ export async function freeDiskBytes(directory) {
   return Number(stat.bavail) * Number(stat.bsize);
 }
 export function requireDiskSpace(needed, available) {
-  if (needed > available) throw new Error(`磁盘空间不够：需要 ${needed} B，剩余 ${available} B`);
+  if (needed > available)
+    throw new Error(
+      `磁盘空间不足：需要 ${readableBytes(needed)}，剩余 ${readableBytes(available)}`,
+    );
 }
 
 // Resolve duplicate leaf names as a group so traversal order never decides the name.
@@ -116,7 +120,7 @@ export function createFolderImporter({
     },
     async scan(root, notify = () => {}) {
       const stat = await fs.lstat(root).catch(() => null);
-      if (!stat?.isDirectory() || stat.isSymbolicLink()) throw new Error('拖进来的不是文件夹');
+      if (!stat?.isDirectory() || stat.isSymbolicLink()) throw new Error('请选择文件夹');
       root = path.resolve(root);
       const sessionId = crypto.randomUUID(),
         controller = new AbortController();
@@ -287,10 +291,10 @@ export function createFolderImporter({
             for (const component of ['', ...relative]) {
               cursor = path.join(cursor, component);
               if ((await fs.lstat(cursor)).isSymbolicLink())
-                throw new Error('文件在扫描后变成了符号链接');
+                throw new Error('文件在扫描后已变为链接，请重新扫描');
             }
             if ((await hashFile(file.path)) !== file.hash)
-              throw new Error('文件在扫描后发生了变化，请重新扫描');
+              throw new Error('文件在扫描后已更改，请重新扫描');
             let project = database.findProjectByContentHash(file.hash);
             if (project) {
               if (project.deleted_at) {

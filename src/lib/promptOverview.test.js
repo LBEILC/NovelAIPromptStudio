@@ -342,7 +342,7 @@ describe('Prompt overview operations', () => {
     ).toBe(true);
     expect(overviewMoveContext(project, [artist.key, undesired.key])).toMatchObject({
       disabled: true,
-      description: '正面与负面 Tag 不能混合移动',
+      description: '正面与负面 Tag 不可混合移动',
       options: [],
     });
   });

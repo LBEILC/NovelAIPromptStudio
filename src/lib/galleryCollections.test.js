@@ -64,7 +64,7 @@ describe('gallery collections', () => {
     );
     expect(gallerySmartCollectionDefaultName()).toBe('新的智能收藏集');
     expect(gallerySmartCollectionDefaultName({ nsfw: 'nsfw' })).toBe('NSFW');
-    expect(gallerySmartCollectionDefaultName({ nsfw: 'safe' })).toBe('不是 NSFW');
+    expect(gallerySmartCollectionDefaultName({ nsfw: 'safe' })).toBe('非 NSFW');
     expect(
       gallerySmartCollectionDefaultName({
         includeTags: ['one', 'two', 'three', 'four'],

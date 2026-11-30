@@ -152,7 +152,7 @@ export function RefsPane({
             <button
               className="btn quiet sm icon"
               aria-label="移除底图"
-              data-tip="移除底图，回到只按提示词生成"
+              data-tip="移除底图，恢复为仅按提示词生成"
               onClick={() =>
                 void run(() => invokeUI('reference.remove', { ...target, id: 'base' }))
               }
@@ -166,25 +166,25 @@ export function RefsPane({
                 aria-disabled={!canBase || !tab.versionImageId || undefined}
                 data-tip={
                   !canBase
-                    ? `${modelName(model)} 不能用底图`
+                    ? `${modelName(model)} 不支持底图`
                     : !tab.versionImageId
-                      ? '先在舞台上选一张图'
-                      : '用舞台上正在看的这张'
+                      ? '请先在舞台上选择图片'
+                      : '使用舞台上当前显示的图片'
                 }
                 onClick={() =>
                   canBase && tab.versionImageId && setBase({ imageId: tab.versionImageId })
                 }
               >
-                用当前这张
+                使用当前图片
               </button>
               <button
                 className={`btn quiet sm ${!canBase ? 'is-off' : ''}`}
                 aria-disabled={!canBase || undefined}
-                data-tip={!canBase ? `${modelName(model)} 不能用底图` : undefined}
+                data-tip={!canBase ? `${modelName(model)} 不支持底图` : undefined}
                 onClick={() => canBase && setBase({})}
               >
                 <Icon name="add-line" />
-                从文件选…
+                从文件选择…
               </button>
             </>
           )}
@@ -210,7 +210,7 @@ export function RefsPane({
             <div className="vh">
               {/* 没起名的图名字是一长串 ID / 哈希，不显示（和图片库一样） */}
               <b>{/^[0-9a-f-]{16,}(\.\w+)?$/i.test(baseImg.name) ? '底图' : baseImg.name}</b>
-              {!wasBase && <span className="src">新加</span>}
+              {!wasBase && <span className="src">新增</span>}
               <span className="mono muted vfile">
                 {baseImg.width} × {baseImg.height}
               </span>
@@ -232,13 +232,13 @@ export function RefsPane({
             />
             {!canBase ? (
               <span className="help warn vnote" data-enter="fade">
-                {modelName(model)} 不能用底图，生成前换成 V5 或 V4.5，或者移除底图
+                {modelName(model)} 不支持底图，请在生成前切换到 V5 或 V4.5，或移除底图
               </span>
             ) : stretched ? (
               <span className="help warn vnote base-fit" data-enter="fade">
-                底图比例和要生成的 {tw} × {th} 不一样，会被拉伸
+                底图比例与生成尺寸 {tw} × {th} 不一致，将被拉伸
                 <button className="btn quiet sm" onClick={fitBase}>
-                  改成底图的比例
+                  改为底图比例
                 </button>
               </span>
             ) : null}
@@ -247,8 +247,8 @@ export function RefsPane({
       ) : (
         <p className="help pnote">
           {canBase
-            ? '有底图时按底图出图：强度越大越不像底图，噪声越大细节越多。图片库里右键一张图也能放进来。'
-            : `${modelName(model)} 不能用底图，V5 和 V4.5 可以。`}
+            ? '设置底图后按底图生成：强度越大，与底图差异越大；噪声越大，细节越多。也可在图片库中右键图片设为底图'
+            : `${modelName(model)} 不支持底图，V5 和 V4.5 支持`}
         </p>
       )}
     </>
@@ -261,23 +261,23 @@ export function RefsPane({
           <span className="pe-ic">
             <Icon name="image-circle-line" />
           </span>
-          <h3>{modelName(model)} 没有 Vibe 和精确参考</h3>
+          <h3>{modelName(model)} 不支持 Vibe 和精确参考</h3>
           <p>
-            V5 可以用精确参考（角色、画风、服装），V4.5 可以用 Vibe
-            和精确参考。在“参数”里换模型，生成出来的是新的一版。
+            V5 支持精确参考（角色、画风、服装），V4.5 支持 Vibe
+            和精确参考。在「参数」中更换模型后，将生成新版本
           </p>
           <div className="acts">
             <button
               className="btn"
               onClick={() => void setParams({ model: 'nai-diffusion-5-full' })}
             >
-              换成 V5 Full
+              切换到 V5 Full
             </button>
             <button
               className="btn quiet"
               onClick={() => void setParams({ model: 'nai-diffusion-4-5-full' })}
             >
-              换成 V4.5 Full
+              切换到 V4.5 Full
             </button>
           </div>
         </div>
@@ -331,13 +331,13 @@ export function RefsPane({
         <div className="vmain">
           <div className="vh">
             <b>{v.name}</b>
-            {!o && <span className="src">新加</span>}
+            {!o && <span className="src">新增</span>}
             <span className="mono muted vfile">{v.file || '尚未编码'}</span>
             <span className="sp" />
             <button
               className="btn quiet sm icon"
               aria-label="移除"
-              data-tip="移除这个 Vibe"
+              data-tip="移除此 Vibe"
               onClick={() => remove(v.id)}
             >
               <Icon name="close-line" />
@@ -354,16 +354,16 @@ export function RefsPane({
             value={v.information}
             changed={!!o && o.information !== v.information}
             off={!v.thumbnail}
-            tip="原图里只有编码，没有参考图，不能重新编码"
+            tip="原图中仅有编码，没有参考图，无法重新编码"
             onCommit={(information) => set(v.id, { information })}
           />
           {v.encode && (
             <span className="help warn vnote" data-enter="fade">
               {relay
-                ? '中转站不能给 Vibe 编码，这样生成会失败。换回官方连接，或者改用 Vibe 库里编过码的'
+                ? '中转站不支持编码 Vibe，生成将失败。请切换为官方连接，或选用 Vibe 库中已编码的 Vibe'
                 : v.encode === 'changed'
-                  ? `改了信息提取，生成前会重新编码，${VIBE_ENCODE_COST} Anlas`
-                  : `首次编码 ${VIBE_ENCODE_COST} Anlas。编码后存进 Vibe 库，以后再用不收费`}
+                  ? `信息提取已修改，生成前将重新编码，消耗 ${VIBE_ENCODE_COST} Anlas`
+                  : `首次编码消耗 ${VIBE_ENCODE_COST} Anlas。编码后保存到 Vibe 库，再次使用不收费`}
             </span>
           )}
         </div>
@@ -391,7 +391,7 @@ export function RefsPane({
               draggable={false}
             />
           ) : (
-            <span className="vph" data-tip="NovelAI 的图片里没有存参考图">
+            <span className="vph" data-tip="NovelAI 图片中未保存参考图">
               <Icon name="image-line" />
             </span>
           )}
@@ -400,13 +400,13 @@ export function RefsPane({
           <div className="vh">
             {/* 没起名的图名字是一长串 ID / 哈希，按顺序叫“参考 1”（和底图一样不显示哈希） */}
             <b>{/^[0-9a-f-]{16,}(\.\w+)?$/i.test(r.name) ? `参考 ${i + 1}` : r.name}</b>
-            {!o && <span className="src">新加</span>}
-            {!r.thumbnail && <span className="mono muted vfile">没有参考图</span>}
+            {!o && <span className="src">新增</span>}
+            {!r.thumbnail && <span className="mono muted vfile">无参考图</span>}
             <span className="sp" />
             <button
               className="btn quiet sm icon"
               aria-label="移除"
-              data-tip="移除这个参考"
+              data-tip="移除此参考"
               onClick={() => remove(r.id)}
             >
               <Icon name="close-line" />
@@ -431,12 +431,12 @@ export function RefsPane({
               <span className="vsl-l">原服装</span>
               <span className="vsw">
                 <Switch
-                  label="保持参考图里的服装"
+                  label="保持参考图中的服装"
                   on={keep}
                   onChange={(on) => set(r.id, { type: preciseType(kind, on) })}
                 />
                 <span className={keep ? '' : 'muted'}>
-                  {keep ? '保持参考图里的那一套' : '不保持，可以换别的'}
+                  {keep ? '保持参考图中的服装' : '不保持，可更换服装'}
                 </span>
               </span>
             </div>
@@ -458,19 +458,19 @@ export function RefsPane({
           )}
           {!r.thumbnail ? (
             <span className="help warn vnote base-fit" data-enter="fade">
-              NovelAI 的图片只记了类型和强度，没有参考图，补上之前生成时不用这个参考
+              NovelAI 图片仅记录了类型和强度，没有参考图；补充图片前，生成时不使用此参考
               <button
                 className="btn quiet sm"
                 onClick={() =>
                   void run(() => invokeUI('reference.set-image', { ...target, id: r.id }))
                 }
               >
-                补上图片…
+                补充图片…
               </button>
             </span>
           ) : skipped ? (
             <span className="help warn vnote" data-enter="fade">
-              {modelName(model)} 不支持服装参考，生成时跳过这一个
+              {modelName(model)} 不支持服装参考，生成时将跳过此参考
             </span>
           ) : null}
         </div>
@@ -481,7 +481,7 @@ export function RefsPane({
     {
       label: '从图片添加…',
       icon: 'image-add-line',
-      hint: relay ? '中转站不能编码' : `首次编码 ${VIBE_ENCODE_COST} Anlas`,
+      hint: relay ? '中转站不支持编码' : `首次编码 ${VIBE_ENCODE_COST} Anlas`,
       onSelect: () => void run(() => invokeUI('reference.add-vibe', target)),
     },
     'sep',
@@ -490,16 +490,16 @@ export function RefsPane({
       ? library.map((item) => ({
           label: item.name,
           checked: used.has(item.id),
-          disabled: used.has(item.id) ? '已经在用' : undefined,
+          disabled: used.has(item.id) ? '已在使用' : undefined,
           hint: item.models.includes(model as ModelId)
             ? undefined
             : relay
-              ? '中转站不能编码'
-              : `要编码 ${VIBE_ENCODE_COST} Anlas`,
+              ? '中转站不支持编码'
+              : `需编码，${VIBE_ENCODE_COST} Anlas`,
           onSelect: () =>
             void run(() => invokeUI('reference.add-vibe', { ...target, libraryId: item.id })),
         }))
-      : [{ label: 'Vibe 库里还没有。生成时编码过的 Vibe 会存进来', disabled: true }]),
+      : [{ label: 'Vibe 库为空。生成时编码的 Vibe 将自动保存到此处', disabled: true }]),
   ];
   const extra = Math.max(0, vibes.length - VIBE_EXTRA_FREE);
   return (
@@ -507,8 +507,8 @@ export function RefsPane({
       {baseBlock}
       <p className="help pnote">
         {caps?.references
-          ? '参考图让生成的图接近另一张图的气氛（Vibe），或者指定角色、画风（精确参考）。两种不能同时用。'
-          : `精确参考用一张图指定角色、画风或服装，几个参考可以叠加。${modelName(model)} 没有 Vibe，V4.5 才有。`}
+          ? '参考图可使生成结果接近另一张图片的氛围（Vibe），或指定角色、画风（精确参考）。两者不可同时使用'
+          : `精确参考通过图片指定角色、画风或服装，多个参考可叠加使用。${modelName(model)} 不支持 Vibe，V4.5 支持`}
       </p>
       {caps?.references && (
         <>
@@ -524,7 +524,7 @@ export function RefsPane({
                 aria-disabled={precise.length > 0 || vibes.length >= MAX_VIBES || undefined}
                 data-tip={
                   precise.length
-                    ? 'Vibe 不能和精确参考一起用，先移除精确参考'
+                    ? 'Vibe 不可与精确参考同时使用，请先移除精确参考'
                     : vibes.length >= MAX_VIBES
                       ? `最多 ${MAX_VIBES} 个`
                       : undefined
@@ -542,14 +542,14 @@ export function RefsPane({
           ) : (
             <p className="help pnote">
               {relay
-                ? '暂无 Vibe。可以从 Vibe 库里选编过码的；中转站不能给新图编码。'
-                : `暂无 Vibe。可以从 Vibe 库里选，也可以用一张图片新建（首次编码 ${VIBE_ENCODE_COST} Anlas）。`}
+                ? '暂无 Vibe。可从 Vibe 库中选择已编码的 Vibe；中转站不支持编码新图片'
+                : `暂无 Vibe。可从 Vibe 库中选择，或用图片新建（首次编码 ${VIBE_ENCODE_COST} Anlas）`}
             </p>
           )}
           {vibes.length > 0 && !relay && (
             <p className={`help pnote ${extra ? 'warn' : ''}`}>
-              超过 {VIBE_EXTRA_FREE} 个以后，每多 1 个每张加 {VIBE_EXTRA_COST} Anlas
-              {extra ? `；现在多 ${extra} 个，每张加 ${extra * VIBE_EXTRA_COST} Anlas` : ''}。
+              超过 {VIBE_EXTRA_FREE} 个后，每多 1 个，每张加收 {VIBE_EXTRA_COST} Anlas
+              {extra ? `；当前多 ${extra} 个，每张加收 ${extra * VIBE_EXTRA_COST} Anlas` : ''}
             </p>
           )}
         </>
@@ -565,7 +565,7 @@ export function RefsPane({
             aria-disabled={vibes.length > 0 || precise.length >= MAX_PRECISE || undefined}
             data-tip={
               vibes.length
-                ? '精确参考不能和 Vibe 一起用，先移除 Vibe'
+                ? '精确参考不可与 Vibe 同时使用，请先移除 Vibe'
                 : precise.length >= MAX_PRECISE
                   ? `最多 ${MAX_PRECISE} 个`
                   : undefined
@@ -582,14 +582,18 @@ export function RefsPane({
       ) : (
         <p className="help pnote">
           {pcaps?.outfit
-            ? '暂无精确参考。用一张图指定角色、画风或服装；角色和服装可以用两张图分开指定。'
-            : '暂无精确参考。用一张图指定角色或画风。'}
+            ? '暂无精确参考。可通过图片指定角色、画风或服装；角色和服装可分别用两张图片指定'
+            : '暂无精确参考。可通过图片指定角色或画风'}
         </p>
       )}
       {(!relay || !pcaps?.inpaint) && (
         <p className="help pnote">
-          {relay ? '' : `每个参考每张加 ${PRECISE_COST} Anlas。符合 Opus 免费条件时只收参考费。`}
-          {pcaps?.inpaint ? '' : '局部重绘时不带精确参考。'}
+          {[
+            relay ? '' : `每个参考每张加收 ${PRECISE_COST} Anlas，符合 Opus 免费条件时仅收取参考费`,
+            pcaps?.inpaint ? '' : '局部重绘时不使用精确参考',
+          ]
+            .filter(Boolean)
+            .join('。')}
         </p>
       )}
       <MenuPop

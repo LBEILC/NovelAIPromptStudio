@@ -33,7 +33,7 @@ async function detach(
   const r = await invokeUI('work.detach-images', { workId, imageIds: [imageId] });
   opts.refresh();
   opts.notify({
-    text: trashNotice('已从这个作品里去掉，其他作品里还在', r.versions),
+    text: trashNotice('已从此作品中移除，其他作品不受影响', r.versions),
     action: {
       label: '撤销',
       onClick: () =>
@@ -92,7 +92,7 @@ export function originMenu(
       const r = await invokeUI('work.remove-original', { tabId });
       opts.refresh();
       opts.notify({
-        text: r.trashed ? '原图已移入回收站，作品从起点继续' : '已从作品里去掉原图，作品从起点继续',
+        text: r.trashed ? '原图已移入回收站，作品从起点继续' : '已从作品中移除原图，作品从起点继续',
         action: {
           label: '撤销',
           onClick: () =>
@@ -108,6 +108,6 @@ export function originMenu(
     }
   };
   return v.originState === 'file'
-    ? { label: '从作品里去掉原图', onSelect: () => void run() }
+    ? { label: '从作品中移除原图', onSelect: () => void run() }
     : { label: '移入回收站', danger: true, onSelect: () => void run() };
 }

@@ -53,6 +53,7 @@ export async function startFakeNovelAI() {
     balance: 10000,
     tier: 3,
     usage: 12,
+    isNegative: false,
     images: [],
     holdAt: 0,
     resume: null,
@@ -113,7 +114,7 @@ export async function startFakeNovelAI() {
           active: state.tier > 0,
           tier: state.tier,
           trainingStepsLeft: { fixedTrainingStepsLeft: state.balance, purchasedTrainingSteps: 0 },
-          usage: { percent: state.usage, isNegative: false, timeUntilNextPercent: 60 },
+          usage: { percent: state.usage, isNegative: state.isNegative, timeUntilNextPercent: 60 },
         }),
       );
       return;
@@ -263,7 +264,11 @@ export async function startFakeNovelAI() {
       text,
       pixels.subarray(pixels.length - 12),
     ]);
-    const subscription = { active: state.tier > 0, tier: state.tier };
+    const subscription = {
+      active: state.tier > 0,
+      tier: state.tier,
+      usage: { isNegative: state.isNegative },
+    };
     const estimate = body.parameters.upscaled_enhance ? estimateImageOperation : estimateGeneration;
     state.balance -= estimate(body, subscription).anlas;
     if (req.url.endsWith('-stream')) {

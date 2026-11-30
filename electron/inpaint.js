@@ -38,7 +38,7 @@ export async function prepareInpaintMask(mask, rect, size) {
   const meta = await image.metadata();
   if (meta.width !== rect.width || meta.height !== rect.height) invalid('遮罩尺寸与重绘范围不一致');
   const rgba = await image.ensureAlpha().raw().toBuffer();
-  if (!rgba.some((v, i) => i % 4 === 3 && v > 127)) invalid('先涂上要重画的地方');
+  if (!rgba.some((v, i) => i % 4 === 3 && v > 127)) invalid('请先涂抹需要重绘的区域');
   const width = Math.max(1, Math.floor(size.width / 8));
   const height = Math.max(1, Math.floor(size.height / 8));
   const small = await sharp(rgba, { raw: { width: rect.width, height: rect.height, channels: 4 } })
@@ -47,7 +47,7 @@ export async function prepareInpaintMask(mask, rect, size) {
     .toBuffer();
   const low = Buffer.alloc(width * height);
   for (let i = 0; i < low.length; i++) low[i] = small[i * 4 + 3] > 127 ? 255 : 0;
-  if (!low.some(Boolean)) invalid('先涂上要重画的地方');
+  if (!low.some(Boolean)) invalid('请先涂抹需要重绘的区域');
   const request = await sharp(low, { raw: { width, height, channels: 1 } })
     .resize(size.width, size.height, { fit: 'fill', kernel: 'nearest' })
     .toColourspace('srgb')
@@ -76,7 +76,7 @@ export async function buildInpaint(project, sourcePath, operation, library, opti
   const prepared = await buildProjectRequest(draft, library, options);
   const request = prepared.request;
   request.model = INPAINT_MODELS[request.model];
-  if (!request.model) throw new Error('这个模型不能局部重绘');
+  if (!request.model) throw new Error('此模型不支持局部重绘');
   request.action = 'infill';
   const p = request.parameters;
   p.image_format = 'png';

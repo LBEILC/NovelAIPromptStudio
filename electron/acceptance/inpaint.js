@@ -52,7 +52,7 @@ export async function inpaintChecks({ h, database, preferences }) {
     const missing = await call('generate.estimate-inpaint', { tabId, imageId: source.id, rect });
     await h.check(
       'TaleAPI 缺少基础模型时仍阻止局部重绘',
-      () => missing.unavailable === '中转站没有局部重绘用的模型',
+      () => missing.unavailable === '中转站不提供局部重绘所需的模型',
     );
   } finally {
     await fs.writeFile(preferences.filePath, saved);
@@ -124,7 +124,7 @@ export async function inpaintChecks({ h, database, preferences }) {
   const snapshot = database.versions.get(finished.versionId);
   await call('prompt.set', { tabId, scope: 'base:prompt', text: 'synthetic next draft' });
   await contextMenu(h, `[data-key="ver-${finished.versionId}"]`);
-  await h.click('用这次重绘的提示词', menuRoot);
+  await h.click('使用此次重绘的提示词', menuRoot);
   await h.until(
     async () =>
       (await call('workbench.get', { tabId })).tab.project.metadata.prompt_raw === draftPrompt,

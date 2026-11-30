@@ -91,7 +91,7 @@ export async function checkForUpdates(currentVersion, fetcher) {
   }
   const release = await response.json();
   const version = String(release.tag_name || '').replace(/^v/i, '');
-  if (!version) throw new Error('最新 Release 没有有效版本号');
+  if (!version) throw new Error('最新版本信息中缺少有效的版本号');
   let structuredNotes = null;
   const asset = release.assets?.find((asset) => asset.name === 'release-notes.json');
   if (asset?.browser_download_url) {

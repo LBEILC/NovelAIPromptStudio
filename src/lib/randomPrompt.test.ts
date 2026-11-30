@@ -67,7 +67,7 @@ it('annotates missing pools, oversized draws and negative markers', () => {
   const section = parsePromptSection('__A__', { negative: true });
   expect(section.blocks[0]).toMatchObject({
     type: 'paragraph',
-    syntaxNote: '负面提示词不能使用随机块',
+    syntaxNote: '负面提示词不支持随机块',
   });
 });
 it('keeps templates intact across documents and copy', () => {

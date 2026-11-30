@@ -90,7 +90,7 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
   );
   await check(
     '舞台右键提供放大增强和底图入口',
-    `['放大…','增强…','用这张做底图'].every(t=>[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes(t)))`,
+    `['放大…','增强…','设为底图'].every(t=>[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes(t)))`,
   );
   await h.key('Escape');
   await e('document.querySelector("[data-trigger=op-upscale]").click()');
@@ -116,8 +116,26 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
   });
   await h.screenshot('076-upscale');
   await selectSource();
+  await click('参数');
+  const editSteps = async (scope, value) => {
+    await click('步数', `document.querySelector(${JSON.stringify(scope)})`);
+    await h.input(`${scope} input[aria-label="步数"]`, String(value));
+    await h.key('Enter');
+  };
+  await editSteps('.pdoc', 32);
+  await h.until(async () => (await current()).project.params.steps === 32, '参数面板保存步数');
   await e('document.querySelector("[data-trigger=op-enhance]").click()');
   await wait('document.querySelector(".op-pop:not(.leaving)")?.textContent.includes("Max")');
+  const pop = '.op-pop:not(.leaving)';
+  const shownSteps = `document.querySelector('${pop} [aria-label="步数"]')?.textContent`;
+  const resetButton = `[...document.querySelectorAll('${pop} button')].some(n=>n.textContent.trim()==='原图 28 步')`;
+  await check(
+    '增强初始显示参数面板的 32 步，并提供原图 28 步按钮',
+    `${shownSteps}==='32' && ${resetButton}`,
+  );
+  await click('原图 28 步', `document.querySelector('${pop}')`);
+  await check('恢复原图步数后显示 28 步并隐藏恢复按钮', `${shownSteps}==='28' && !${resetButton}`);
+  await editSteps(pop, 32);
   await check(
     '增强提供幅度一到五及 V5 Max 档',
     `['1','2','3','4','5'].every(t=>[...document.querySelectorAll('.op-pop [aria-label="幅度"] [role=radio]')].some(n=>n.textContent===t)) && document.querySelector('.op-pop').textContent.includes('Max')`,
@@ -137,9 +155,17 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
     '增强新增版本带增强标签',
     `document.querySelector('[data-key="ver-${enhanced.versionId}"] .src')?.textContent==='增强'`,
   );
+  await check('增强按 32 步保存新版本，参数面板保留 32 步', async () => {
+    const version = database.versions.get(enhanced.versionId);
+    return (
+      enhanced.operationDetails?.steps === 32 &&
+      version.project.params.steps === 32 &&
+      (await current()).project.params.steps === 32
+    );
+  });
   await selectSource();
   await click('参考');
-  await click('用当前这张');
+  await click('使用当前图片');
   await wait('!!document.querySelector(".base-row")');
   await check(
     '底图显示默认强度和噪声',
@@ -199,7 +225,7 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
   await openInpaint();
   await check(
     '局部重绘打开时无涂抹不能提交并显示提示',
-    `!!document.querySelector('.inpaint-ov') && (${redraw})?.getAttribute('aria-disabled')==='true' && document.querySelector('.ip-bar').textContent.includes('涂上要重画的地方')`,
+    `!!document.querySelector('.inpaint-ov') && (${redraw})?.getAttribute('aria-disabled')==='true' && document.querySelector('.ip-bar').textContent.includes('请涂抹需要重绘的区域')`,
   );
   await dragInpaint([0.45, 0.45], [0.55, 0.55]);
   await wait(
@@ -218,12 +244,12 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
       size.width === 832 &&
       size.height === 1216 &&
       (await e(
-        `!document.querySelector('.inpaint-ov') && document.querySelector('[data-key="ver-${painted.versionId}"] .src')?.textContent==='局部重绘' && document.querySelector('.stage .canvas img')?.naturalWidth===832 && document.querySelector('.stage .canvas img')?.naturalHeight===1216 && !!document.querySelector('[aria-label="再来一次"]') && !!document.querySelector('[aria-label="和修之前对比"]')`,
+        `!document.querySelector('.inpaint-ov') && document.querySelector('[data-key="ver-${painted.versionId}"] .src')?.textContent==='局部重绘' && document.querySelector('.stage .canvas img')?.naturalWidth===832 && document.querySelector('.stage .canvas img')?.naturalHeight===1216 && !!document.querySelector('[aria-label="再次重绘"]') && !!document.querySelector('[aria-label="与修改前对比"]')`,
       ))
     );
   });
-  const again = await generated(() => click('再来一次'));
-  await check('再来一次直接新增同一源版本下的局部重绘兄弟版本', async () => {
+  const again = await generated(() => click('再次重绘'));
+  await check('再次重绘直接新增同一源版本下的局部重绘兄弟版本', async () => {
     const versions = (await invoke('version.list', { tabId })).versions;
     const a = versions.find((v) => v.id === painted.versionId);
     const b = versions.find((v) => v.id === again.versionId);
@@ -235,7 +261,7 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
       ))
     );
   });
-  await click('和修之前对比');
+  await click('与修改前对比');
   await wait('!!document.querySelector(".cmp-ov:not(.leaving)")');
   await check(
     '修前对比显示两张图的标签和局部重绘范围',
@@ -254,24 +280,24 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
     `document.querySelector(${JSON.stringify(sourceThumb)}).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:300,clientY:250}))`,
   );
   await check(
-    '非当前版本缩略图右键提供和当前这张对比',
-    `[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes('和当前这张对比'))`,
+    '非当前版本缩略图右键提供与当前图片对比',
+    `[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes('与当前图片对比'))`,
   );
-  await click('和当前这张对比');
+  await click('与当前图片对比');
   await wait('!!document.querySelector(".cmp-ov:not(.leaving)")');
   await check('版本缩略图菜单打开对比', '!!document.querySelector(".cmp-ov:not(.leaving)")');
   await h.key('Escape');
   await wait('!document.querySelector(".cmp-ov")');
   await openInpaint();
-  await click('框：拖出送去重绘的范围');
+  await click('框：拖出需要重绘的范围');
   await click('自由', 'document.querySelector(".inpaint-ov")');
   await dragInpaint([0.2, 0.2], [0.7, 0.65]);
   await wait(
-    `!!document.querySelector('.ip-rect.manual') && document.querySelector('[role=radio][aria-label="笔刷：涂上要重画的地方"]')?.getAttribute('aria-checked')==='true'`,
+    `!!document.querySelector('.ip-rect.manual') && document.querySelector('[role=radio][aria-label="笔刷：涂抹需要重绘的区域"]')?.getAttribute('aria-checked')==='true'`,
   );
   await check(
     '自由拖框生成手动范围并自动切回笔刷',
-    `!!document.querySelector('.ip-rect.manual') && document.querySelector('[role=radio][aria-label="笔刷：涂上要重画的地方"]')?.getAttribute('aria-checked')==='true'`,
+    `!!document.querySelector('.ip-rect.manual') && document.querySelector('[role=radio][aria-label="笔刷：涂抹需要重绘的区域"]')?.getAttribute('aria-checked')==='true'`,
   );
   await h.screenshot('078-inpaint-manual');
   await h.key('Escape');

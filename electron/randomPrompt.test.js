@@ -26,7 +26,7 @@ it('rejects missing, empty, malformed, nested and negative markers before sendin
   expect(() => draw('__A')).toThrow('格式');
   expect(() => drawRandomText('__A__', pools, 'base:undesired')).toThrow('负面');
   expect(() => drawRandomText('__A__', [{ name: 'A', entries: [] }], 'base:prompt')).toThrow(
-    '没有条目',
+    '暂无条目',
   );
   expect(() =>
     drawRandomText(

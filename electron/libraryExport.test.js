@@ -196,7 +196,7 @@ it.each(['zip', 'folder'])('writes nothing when disk is full for %s', async (for
   const f = await fixture({ freeBytes: async () => 0 });
   expect(await f.manager['library.export']({ ids: ['image-01'], format })).toMatchObject({
     ok: false,
-    error: expect.stringContaining('磁盘空间不够：需要'),
+    error: expect.stringContaining('磁盘空间不足：需要'),
   });
   expect(await fs.readdir(f.output)).toEqual([]);
 });

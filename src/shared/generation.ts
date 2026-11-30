@@ -144,6 +144,8 @@ export interface ImageOperation {
   noise?: number;
   magnitude?: number;
   scale?: EnhanceScale;
+  /** 增强实际使用的步数 */
+  steps?: number;
 }
 export interface WorkVersion {
   operation?: ImageOperation;

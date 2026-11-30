@@ -575,8 +575,8 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
             )
             .get(branchId);
       if (!first) throw new Error('分支不存在');
-      if (!first.parent_id) throw new Error('原图和起点不能删除');
-      if (!versionId && !first.branch_number) throw new Error('主线不能删除');
+      if (!first.parent_id) throw new Error('原图和起点不可删除');
+      if (!versionId && !first.branch_number) throw new Error('主线不可删除');
       const rows = only
         ? [decode(first)]
         : connection

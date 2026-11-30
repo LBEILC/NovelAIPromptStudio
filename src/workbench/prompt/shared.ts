@@ -46,11 +46,11 @@ export const LANG_VIEW: Record<string, string> = {
 export const catVar = (c?: string) => CAT_VAR[(c as TagCategory) || 'Unsorted'] || 'unsorted';
 export const syntaxNote = (t: DocumentTag['tag']) =>
   t.syntax_issue === 'control_only'
-    ? '单独的 :: 是结束控制符，不是 Tag，建议删除'
+    ? '单独的 :: 是结束符，不是 Tag，建议删除'
     : t.syntax_issue === 'emphasis_closer'
-      ? '多余的 :: 结束符；前面没有强调时相当于权重 1'
+      ? '多余的 :: 结束符；前面没有强调时等同于权重 1'
       : t.syntax_issue === 'unclosed_weight'
-        ? '前一段权重没写结束的 ::，V4.5 会读成别的样子'
+        ? '前一段权重缺少结束符 ::，V4.5 会错误解析'
         : '';
 export const blockKey = (si: number, bi: number) => `${si}:${bi}`;
 export const findTag = (root: ParentNode | null | undefined, key: string) =>

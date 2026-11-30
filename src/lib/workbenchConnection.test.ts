@@ -4,7 +4,7 @@ import type { CommandSession, InvokeCommand } from '../shared/commands';
 import { createWorkbenchTab } from './workbenchSession.js';
 import { mergeSession } from '../../electron/commands/session.js';
 
-const CONFLICT_NOTICE = 'Agent 同时改了这个标签页，已保留你的修改';
+const CONFLICT_NOTICE = 'Agent 同时修改了此标签页，已保留你的修改';
 afterEach(() => vi.useRealTimers());
 function setupRace() {
   vi.useFakeTimers();

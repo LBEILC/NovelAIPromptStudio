@@ -44,7 +44,7 @@ it('turns alpha selections into opaque black/white nearest-neighbor mask blocks'
       { width: 64, height: 64 },
       { width: 64, height: 64 },
     ),
-  ).rejects.toThrow('先涂上');
+  ).rejects.toThrow('请先涂抹');
   await expect(
     prepareInpaintMask(
       await maskPng(64, 64, 128),

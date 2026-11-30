@@ -277,15 +277,15 @@ export function TextSection({
   /** 悬停随机块：抽取设置一行，下面是池里的条目 */
   const randomTip = (source: string) => {
     const note = randomSyntaxNote(source, pools, negative);
-    if (note) return `${note} · 右键可以修改`;
+    if (note) return `${note} · 右键可修改`;
     const r = parseRandomMarker(source);
     const pool = pools?.find((x) => x.name === r.pool);
     const head = [
-      `${r.pool} · 抽 ${r.count} 个`,
+      `${r.pool} · 抽取 ${r.count} 个`,
       ...(r.repeat ? ['可重复'] : []),
       ...(r.weight ? [`权重 ${r.weight.min}～${r.weight.max}`] : []),
     ].join(' · ');
-    return [head, ...poolTip(pool, r.pool).split('\n').slice(1), '右键可以修改'].join('\n');
+    return [head, ...poolTip(pool, r.pool).split('\n').slice(1), '右键可修改'].join('\n');
   };
   let at = 0;
   const parts = value.split(/([,\n])/).map((part, index) => {
@@ -410,8 +410,8 @@ export function TextSection({
             const known = tags.find((t) => t.tag === core) || dictionary.get(core);
             setTip(
               known?.category
-                ? `${known.translation || '没有译文'} · ${categoryLabel(known.category)}`
-                : '不在词典里',
+                ? `${known.translation || '暂无译文'} · ${categoryLabel(known.category)}`
+                : '不在词典中',
             );
             void lookup(core);
           }}
@@ -440,23 +440,23 @@ export function TextSection({
         <div className="tx-err" role="status" data-enter="fade">
           <Icon name="alert-line" />
           {errors[0].msg}
-          {errors.length > 1 ? `，另外还有 ${errors.length - 1} 处` : ''}
+          {errors.length > 1 ? `，另有 ${errors.length - 1} 处` : ''}
         </div>
       )}
       {!!dupList.length && (
         <div className="tx-err tx-dup" role="status" data-enter="fade">
           <Icon name="alert-line" />
           重复：{dupList[0].tag}（第 {dupList[0].line} 行）
-          {dupList.length > 1 ? `，另外还有 ${dupList.length - 1} 处` : ''}
+          {dupList.length > 1 ? `，另有 ${dupList.length - 1} 处` : ''}
           {removable > 0 && (
             <button
               className="btn quiet sm"
               data-tip={
-                removable < dupList.length ? '保留第一个；权重不同的不会被去掉' : '保留第一个'
+                removable < dupList.length ? '保留第一个；权重不同的不会被移除' : '保留第一个'
               }
               onClick={dedupe}
             >
-              去掉重复的
+              移除重复项
             </button>
           )}
         </div>

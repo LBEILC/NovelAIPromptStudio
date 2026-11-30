@@ -56,6 +56,10 @@ export function mergePortablePreferences(current, incoming) {
     };
   return result;
 }
+function incompatibleBackup(message = '不是本软件的备份文件') {
+  return Object.assign(new Error(message), { code: 'incompatible_backup' });
+}
+const newerBackupMessage = (version) => `此备份来自更新的版本（${version}），请先更新本软件`;
 function entryPath(name) {
   if (
     !name ||
@@ -65,8 +69,7 @@ function entryPath(name) {
     name.split('/').some((p) => !p || p === '.' || p === '..')
   )
     throw new Error('备份文件已损坏');
-  if (!required.includes(name) && !name.startsWith('library/'))
-    throw new Error('不是本软件的备份文件');
+  if (!required.includes(name) && !name.startsWith('library/')) throw incompatibleBackup();
   return name;
 }
 async function listFiles(root, relative = '') {
@@ -99,9 +102,9 @@ function checkManifest(value, allowNewer = false) {
       (k) => Number.isSafeInteger(value.counts?.[k]) && value.counts[k] >= 0,
     )
   )
-    throw new Error('不是本软件的备份文件');
+    throw incompatibleBackup();
   if (value.format !== 1 && !allowNewer)
-    throw new Error(`这个备份来自更新的版本（${value.appVersion}），请先更新软件`);
+    throw incompatibleBackup(newerBackupMessage(value.appVersion));
 }
 
 async function readArchive(
@@ -194,7 +197,7 @@ async function readArchive(
       });
       zip.readEntry();
     });
-    if (!required.every((name) => names.has(name))) throw new Error('不是本软件的备份文件');
+    if (!required.every((name) => names.has(name))) throw incompatibleBackup();
     checkManifest(manifest, allowNewer);
     if (!manifest.includesLibrary && [...names].some((n) => n.startsWith('library/')))
       throw new Error('备份文件已损坏');
@@ -318,14 +321,12 @@ export function createBackupManager({
         includesLibrary: manifest.includesLibrary,
         counts: manifest.counts,
         compatible: manifest.format === 1,
-        ...(manifest.format !== 1
-          ? { reason: `这个备份来自更新的版本（${manifest.appVersion}），请先更新软件` }
-          : {}),
+        ...(manifest.format !== 1 ? { reason: newerBackupMessage(manifest.appVersion) } : {}),
       };
     } catch (error) {
       return {
         ...base,
-        reason: /^(这个备份|不是本软件)/.test(error.message) ? error.message : '备份文件已损坏',
+        reason: error.code === 'incompatible_backup' ? error.message : '备份文件已损坏',
       };
     } finally {
       if (stage) await fsp.rm(stage, { recursive: true, force: true });
@@ -395,7 +396,7 @@ export function createBackupManager({
   }
   const start = (op) => {
     if (operation) throw new Error('备份操作正在进行');
-    if (op === 'restore' && busy()) throw new Error('等生成和导入完成后再恢复');
+    if (op === 'restore' && busy()) throw new Error('请等待生成和导入完成后再恢复');
     operation = { op, controller: new AbortController() };
     return operation.controller.signal;
   };
@@ -553,7 +554,7 @@ export function createBackupManager({
       let rollback;
       try {
         const previous = state();
-        if (!previous.lastRestore || !previous.undoDirectory) throw new Error('没有可撤回的恢复');
+        if (!previous.lastRestore || !previous.undoDirectory) throw new Error('暂无可撤销的恢复');
         const undo = ownedUndo(previous.undoDirectory);
         rollback = await temporary();
         await snapshot(rollback);

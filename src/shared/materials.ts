@@ -25,6 +25,10 @@ export interface Material {
   negativeTags?: import('./types').Tag[];
   useOrder?: boolean;
   examples: string[];
+  /** 用户自己加的标签（画风、场景、服饰……），一项可以有几个；素材页按它筛选 */
+  labels?: string[];
+  /** 封面用哪一张示例图（examples 里的 id）；不填或不在 examples 里时用第一张 */
+  cover?: string;
 }
 export interface TidyChange {
   id: string;

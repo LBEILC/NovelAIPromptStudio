@@ -1,33 +1,44 @@
+// 素材页：网格加详情栏
+// 左边五类；中间是这一类的卡片网格，上面搜索和标签筛选；右边详情栏显示选中那一项的全部内容。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon, isMod } from '../kit/controls';
-import { Pop } from '../kit/layer';
 import { ContextMenu, type MenuEntry } from '../kit/menu';
-import { FlipScope, dur, useIndicator } from '../kit/motion';
+import { FlipScope, dur, ms, useIndicator } from '../kit/motion';
+import { useResizable } from '../kit/resize';
 import { useNotifications } from '../kit/toast';
 import { writeClipboardText } from '../lib/clipboard';
 import { invokeUI } from '../lib/commands';
 import { Swap } from '../settings/parts';
 import type { Material } from '../shared/materials';
-import {
-  Kind,
-  NOUN,
-  Part,
-  PeekCard,
-  Row,
-  TABS,
-  UNDO_MS,
-  Vibe,
-  VibeRow,
-  contentText,
-  sp,
-} from './materialRows';
+import { MaterialCard, VibeCard } from './MaterialGrid';
+import { MaterialDetail, VibeDetail, type MetaPatch } from './MaterialDetail';
 import { poolChanged } from './PoolBody';
+import { Kind, NOUN, Part, TABS, UNDO_MS, Vibe, contentText, labelsOf, sp } from './parts';
+
+const DETAIL_WIDTH_KEY = 'novelai-prompt-studio.materials-detail-width.v1';
+
+type VibeRaw = {
+  id: string;
+  name: string;
+  thumbnail?: string | null;
+  library?: boolean;
+  models?: string[];
+  sources: Vibe['sources'];
+};
+const vibeOf = (v: VibeRaw): Vibe => ({
+  id: v.id,
+  name: v.name,
+  thumbnail: v.thumbnail ?? null,
+  library: !!v.library,
+  models: v.models || [],
+  sources: v.sources || [],
+});
 
 export function MaterialsPage({
   target,
   onShowImage,
 }: {
-  /** 要看的那一类，以及要展开的那一项（从工作台跳过来时） */
+  /** 要看的那一类，以及要选中的那一项（从工作台跳过来时） */
   target?: { kind: string; id?: string; n: number };
   onShowImage?: (id: string) => void;
 }) {
@@ -37,19 +48,29 @@ export function MaterialsPage({
   const [loaded, setLoaded] = useState(false);
   const [kind, setKind] = useState<Kind>('block');
   const [q, setQ] = useState('');
-  const [open, setOpen] = useState('');
+  const [label, setLabel] = useState('');
+  const [sel, setSel] = useState('');
   const [rename, setRename] = useState<{ id: string; text: string } | null>(null);
   const [fading, setFading] = useState<string[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ at: [number, number]; id: string } | null>(null);
-  const [peek, setPeek] = useState<{ id: string; i: number } | null>(null);
   const side = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
+  const detailCol = useRef<HTMLDivElement>(null);
   const deletes = useRef(new Map<string, number>());
   const scrollTo = useRef('');
   useIndicator(side, [kind]);
+  const rz = useResizable(detailCol, {
+    key: 'mdetail',
+    edge: 'left',
+    min: () => ms('--popover-w'),
+    max: () => ms('--prompt-w'),
+    def: () => ms('--detail-w'),
+    storage: DETAIL_WIDTH_KEY,
+    label: '详情栏宽度',
+  });
 
   const reload = async () => {
     const [m, v] = await Promise.all([
@@ -57,7 +78,7 @@ export function MaterialsPage({
       invokeUI('material.vibes', {}),
     ]);
     setItems(m.items);
-    setVibes(v.items);
+    setVibes(v.items.map(vibeOf));
     setLoaded(true);
   };
   useEffect(() => {
@@ -69,10 +90,7 @@ export function MaterialsPage({
     if (!el) return;
     const io = new IntersectionObserver((es) => {
       if (es.some((e) => e.isIntersecting)) void reload().catch(() => {});
-      else {
-        setPeek(null);
-        setMenu(null);
-      }
+      else setMenu(null);
     });
     io.observe(el);
     return () => io.disconnect();
@@ -86,9 +104,10 @@ export function MaterialsPage({
       : 'block';
     setKind(k);
     setQ('');
+    setLabel('');
     setRename(null);
     if (target.id) {
-      setOpen(target.id);
+      setSel(target.id);
       scrollTo.current = target.id;
     }
   }, [target?.n]);
@@ -102,6 +121,17 @@ export function MaterialsPage({
   });
 
   const query = q.trim().toLowerCase();
+  const ofKind = useMemo(
+    () => items.filter((m) => m.kind === kind && !hidden.includes(m.id)),
+    [items, kind, hidden],
+  );
+  // 这一类里的标签，按用的个数从多到少；筛选中的标签没人用了也留着，免得筛选条在手底下消失
+  const labels = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const m of ofKind) for (const l of labelsOf(m)) n.set(l, (n.get(l) || 0) + 1);
+    if (label && !n.has(label)) n.set(label, 0);
+    return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
+  }, [ofKind, label]);
   const shown = useMemo(
     () =>
       kind === 'vibe'
@@ -110,18 +140,27 @@ export function MaterialsPage({
               !query ||
               `${v.name} ${v.sources.map((s) => s.name).join(' ')}`.toLowerCase().includes(query),
           )
-        : items.filter(
+        : ofKind.filter(
             (m) =>
-              m.kind === kind &&
-              !hidden.includes(m.id) &&
-              (!query || `${m.name}\n${contentText(m)}`.toLowerCase().includes(query)),
+              (!label || labelsOf(m).includes(label)) &&
+              (!query ||
+                `${m.name}\n${labelsOf(m).join(' ')}\n${contentText(m)}`
+                  .toLowerCase()
+                  .includes(query)),
           ),
-    [items, vibes, kind, query, hidden],
+    [ofKind, vibes, kind, query, label],
   );
-  // 换一批（切换分类、搜索）：结果真的变了才整块换内容
+  // 选中的不在结果里了（切换分类、搜索、删掉）：选第一项
+  const current = shown.find((x) => x.id === sel) || shown[0];
+  const currentId = current?.id || '';
+  useEffect(() => {
+    if (sel !== currentId && !fading.includes(sel)) setSel(currentId);
+  }, [currentId]);
+
+  // 换一批（切换分类、搜索、筛选标签）：结果真的变了才整块换内容
   const gen = useRef({ n: 0, key: '', sig: '' });
   const sig = shown.map((x) => x.id).join(',');
-  const batch = `${kind}|${query}`;
+  const batch = `${kind}|${query}|${label}`;
   if (gen.current.key !== batch) {
     if (gen.current.sig !== `${kind}:${sig}`) gen.current.n++;
     gen.current.key = batch;
@@ -135,11 +174,11 @@ export function MaterialsPage({
   const switchTo = (k: Kind) => {
     if (k === kind) return;
     setKind(k);
-    setOpen('');
+    setLabel('');
     setRename(null);
   };
 
-  // Ctrl K 聚焦搜索
+  // Ctrl K 聚焦搜索；方向键在网格里换选中的那一项
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (!root.current?.getClientRects().length) return;
@@ -152,12 +191,40 @@ export function MaterialsPage({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  const gridKey = (e: React.KeyboardEvent) => {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const t = e.target as HTMLElement;
+    if (!t.matches('[data-mat]')) return;
+    const cards = [...(list.current?.querySelectorAll<HTMLElement>('.mgrid [data-mat]') || [])];
+    const i = cards.indexOf(t);
+    if (i < 0) return;
+    const top = cards[i].getBoundingClientRect().top;
+    const perRow = Math.max(1, cards.filter((c) => c.getBoundingClientRect().top === top).length);
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[e.key]!;
+    const next = cards[Math.max(0, Math.min(cards.length - 1, i + d))];
+    e.preventDefault();
+    next.focus();
+    setSel(next.dataset.mat || '');
+    next.scrollIntoView({ block: 'nearest' });
+  };
 
   const commitRename = async (save: boolean) => {
     const r = rename;
     setRename(null);
     if (!r || !save) return;
     const name = r.text.trim();
+    const v = vibes.find((x) => x.id === r.id);
+    if (v) {
+      if (!name || name === v.name) return;
+      setVibes((all) => all.map((x) => (x.id === r.id ? { ...x, name } : x)));
+      try {
+        await invokeUI('vibe.rename', { id: r.id, name });
+      } catch (e) {
+        notify({ text: `重命名失败：${(e as Error).message}`, tone: 'error' });
+        void reload();
+      }
+      return;
+    }
     const m = items.find((x) => x.id === r.id);
     if (!m || !name || name === m.name) return;
     setItems((all) => all.map((x) => (x.id === r.id ? { ...x, name } : x)));
@@ -174,7 +241,29 @@ export function MaterialsPage({
       () => notify({ text: `已复制「${m.name}」`, tone: 'success' }),
       (e) => notify({ text: `复制失败：${(e as Error).message}`, tone: 'error' }),
     );
-  // 编辑内容：保存是原地改（用过次数不变）；另存为新的放在原来那份下面并展开
+  // 标签、示例图片、封面：先在界面上改，失败了再读回来
+  const saveMeta = async (m: Material, patch: MetaPatch) => {
+    setItems((all) =>
+      all.map((x) =>
+        x.id === m.id
+          ? {
+              ...x,
+              ...(patch.labels ? { labels: patch.labels } : {}),
+              ...(patch.examples ? { examples: patch.examples } : {}),
+              ...(patch.cover !== undefined ? { cover: patch.cover || undefined } : {}),
+            }
+          : x,
+      ),
+    );
+    try {
+      const { item } = await invokeUI('material.meta', { id: m.id, ...patch });
+      setItems((all) => all.map((x) => (x.id === m.id ? item : x)));
+    } catch (e) {
+      notify({ text: `保存失败：${(e as Error).message}`, tone: 'error' });
+      void reload();
+    }
+  };
+  // 编辑内容：保存是原地改（用过次数不变）；另存为新的放在原来那份后面并选中
   const saveEdit = async (m: Material, part: Part, text: string, asNew: boolean) => {
     try {
       const { item } = await invokeUI('material.update', {
@@ -193,7 +282,7 @@ export function MaterialsPage({
           next.splice(next.findIndex((x) => x.id === m.id) + 1, 0, item);
           return next;
         });
-        setOpen(item.id);
+        setSel(item.id);
         scrollTo.current = item.id;
         notify({ text: `已另存为「${item.name}」`, tone: 'success' });
       } else {
@@ -206,9 +295,8 @@ export function MaterialsPage({
       return false;
     }
   };
-  // 删除：先淡出，再从列表里拿掉（其他行补位）；通知里可以撤销，几秒后才真的删
+  // 删除：先淡出，再从网格里拿掉（其他卡片补位）；通知里可以撤销，几秒后才真的删
   const remove = (m: Material) => {
-    if (open === m.id) setOpen('');
     setFading((f) => [...f, m.id]);
     window.setTimeout(() => {
       setFading((f) => f.filter((x) => x !== m.id));
@@ -237,6 +325,7 @@ export function MaterialsPage({
             clearTimeout(deletes.current.get(m.id));
             deletes.current.delete(m.id);
             setHidden((h) => h.filter((x) => x !== m.id));
+            setSel(m.id);
           },
         },
       });
@@ -255,7 +344,7 @@ export function MaterialsPage({
     return () => window.removeEventListener('beforeunload', flush);
   }, []);
 
-  // 新建随机池：起个不重名的名字，展开并进入改名
+  // 新建随机池：起个不重名的名字，选中并进入改名
   const createPool = async () => {
     const names = new Set(items.filter((m) => m.kind === 'pool').map((m) => m.name));
     let name = '新的随机池',
@@ -265,7 +354,8 @@ export function MaterialsPage({
       const { item } = await invokeUI('material.pool.create', { name });
       setItems((all) => [item, ...all]);
       setQ('');
-      setOpen(item.id);
+      setLabel('');
+      setSel(item.id);
       setRename({ id: item.id, text: item.name });
       scrollTo.current = item.id;
       poolChanged();
@@ -273,72 +363,81 @@ export function MaterialsPage({
       notify({ text: (e as Error).message, tone: 'error' });
     }
   };
-  const menuItem = menu && items.find((m) => m.id === menu.id);
-  const lastMenu = useRef<Material | null>(null);
-  if (menuItem) lastMenu.current = menuItem;
-  const menuItems = (m: Material | null): MenuEntry[] =>
-    m
-      ? [
-          { label: '重命名', onSelect: () => setRename({ id: m.id, text: m.name }) },
-          { label: '复制', onSelect: () => copy(m) },
-          'sep',
-          { label: '删除', danger: true, onSelect: () => remove(m) },
-        ]
-      : [];
+  // 导入 Vibe：.naiv4vibe 或图片，系统的选择文件对话框在主进程里打开
+  const importVibes = async () => {
+    try {
+      const r = await invokeUI('vibe.import', {});
+      if (r.canceled) return;
+      await reload();
+      if (r.items[0]) {
+        setSel(r.items[0].id);
+        scrollTo.current = r.items[0].id;
+      }
+      const skipped = r.skipped.length
+        ? `，${r.skipped.length} 个没有导入：${r.skipped[0].name} ${r.skipped[0].reason}`
+        : '';
+      if (r.items.length || skipped)
+        notify({
+          text: `已导入 ${r.items.length} 个 Vibe${skipped}`,
+          tone: r.items.length ? 'success' : 'error',
+        });
+    } catch (e) {
+      notify({ text: `导入失败：${(e as Error).message}`, tone: 'error' });
+    }
+  };
+  const removeVibe = async (v: Vibe) => {
+    try {
+      await invokeUI('vibe.delete', { id: v.id });
+      notify({ text: `已从 Vibe 库删除“${v.name}”`, tone: 'success' });
+      await reload();
+    } catch (e) {
+      notify({ text: `删除失败：${(e as Error).message}`, tone: 'error' });
+    }
+  };
 
-  // 示例图片的悬停预览：停 400ms 出现，在小图条上左右划动换图（已经出现时立即换），移开 80ms 后收起
-  const peekTimer = useRef(0);
-  const peekAt = (el: HTMLElement, x: number, n: number) => {
-    const r = el.getBoundingClientRect();
-    return Math.max(0, Math.min(n - 1, Math.floor(((x - r.left) / r.width) * n)));
+  const menuItem = menu && items.find((m) => m.id === menu.id);
+  const menuVibe = menu && vibes.find((v) => v.id === menu.id);
+  const lastMenu = useRef<Material | Vibe | null>(null);
+  if (menuItem || menuVibe) lastMenu.current = menuItem || menuVibe || null;
+  const menuItems = (x: Material | Vibe | null): MenuEntry[] => {
+    if (!x) return [];
+    if (!('kind' in x))
+      return x.library
+        ? [
+            { label: '重命名', onSelect: () => setRename({ id: x.id, text: x.name }) },
+            'sep',
+            { label: '从 Vibe 库删除', danger: true, onSelect: () => void removeVibe(x) },
+          ]
+        : [];
+    return [
+      { label: '重命名', onSelect: () => setRename({ id: x.id, text: x.name }) },
+      { label: '复制', onSelect: () => copy(x) },
+      'sep',
+      { label: '删除', danger: true, onSelect: () => remove(x) },
+    ];
   };
-  const peekMove = (id: string, n: number) => (e: React.PointerEvent<HTMLElement>) => {
-    const next = { id, i: peekAt(e.currentTarget, e.clientX, n) };
-    clearTimeout(peekTimer.current);
-    if (peek) {
-      if (peek.id !== next.id || peek.i !== next.i) setPeek(next);
-    } else peekTimer.current = window.setTimeout(() => setPeek(next), 400);
-  };
-  const peekLeave = () => {
-    clearTimeout(peekTimer.current);
-    peekTimer.current = window.setTimeout(() => setPeek(null), 80);
-  };
-  useEffect(() => {
-    if (!peek) return;
-    const hide = () => {
-      clearTimeout(peekTimer.current);
-      setPeek(null);
-    };
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && hide();
-    window.addEventListener('pointerdown', hide, true);
-    window.addEventListener('scroll', hide, true);
-    window.addEventListener('keydown', esc, true);
-    return () => {
-      window.removeEventListener('pointerdown', hide, true);
-      window.removeEventListener('scroll', hide, true);
-      window.removeEventListener('keydown', esc, true);
-    };
-  }, [!!peek]);
-  const lastPeek = useRef(peek);
-  if (peek) lastPeek.current = peek;
-  const peekItem = lastPeek.current && items.find((m) => m.id === lastPeek.current!.id);
 
   const empty = () => {
     const noun = sp(NOUN[kind]).trimEnd();
-    if (query)
+    if (query || label)
       return (
         <div className="empty">
           <h3>未找到匹配的{noun}</h3>
-          <p>名称和内容中均不包含「{q.trim()}”。</p>
+          <p>
+            {query
+              ? `${label ? `标签「${label}」中，` : ''}名称、标签和内容中均不包含「${q.trim()}」。`
+              : `没有带标签「${label}」的${noun}。`}
+          </p>
           <div className="acts">
             <button
               className="btn"
               onClick={() => {
                 setQ('');
+                setLabel('');
                 search.current?.focus();
               }}
             >
-              清除搜索
+              {query && label ? '清除搜索和筛选' : query ? '清除搜索' : '显示全部'}
             </button>
           </div>
         </div>
@@ -353,20 +452,29 @@ export function MaterialsPage({
               character: '在工作台中打开角色的「更多」菜单并选择「存为角色」，即可在此处反复使用',
               set: '在工作台提示词栏顶部点击「整套」并选择「存为整套提示词」，即可将基础提示词、负面和所有角色一并保存，之后一键套用',
               pool: '随机池用于存放一组可互换的内容，每行一条，如画师串、动作、背景等。提示词中的随机块在每张图片生成前从中抽取',
-              vibe: '导入含 Vibe 的图片后，其中的 Vibe 将列在此处',
+              vibe: '生成时编码过的 Vibe 会保存在此处，也可导入 .naiv4vibe 文件或图片；导入含 Vibe 的图片后，其中用到的 Vibe 也会列在此处',
             }[kind]
           }
         </p>
-        {kind === 'pool' && (
+        {(kind === 'pool' || kind === 'vibe') && (
           <div className="acts">
-            <button className="btn ink" onClick={() => void createPool()}>
-              新建随机池
-            </button>
+            {kind === 'pool' ? (
+              <button className="btn ink" onClick={() => void createPool()}>
+                新建随机池
+              </button>
+            ) : (
+              <button className="btn ink" onClick={() => void importVibes()}>
+                导入 Vibe…
+              </button>
+            )}
           </div>
         )}
       </div>
     );
   };
+
+  const curMaterial = kind !== 'vibe' ? (current as Material | undefined) : undefined;
+  const curVibe = kind === 'vibe' ? (current as Vibe | undefined) : undefined;
 
   return (
     <div className="body matp" ref={root}>
@@ -394,7 +502,7 @@ export function MaterialsPage({
             <Icon name="search-line" />
             <input
               ref={search}
-              placeholder={`搜索${sp(NOUN[kind])}的名称${kind === 'vibe' ? '' : '或内容'}`}
+              placeholder={`搜索${sp(NOUN[kind])}的名称${kind === 'vibe' ? '' : '、标签或内容'}`}
               aria-label="搜索素材"
               autoComplete="off"
               spellCheck={false}
@@ -426,53 +534,75 @@ export function MaterialsPage({
               新建随机池
             </button>
           )}
+          {kind === 'vibe' && (
+            <button className="btn sm" onClick={() => void importVibes()}>
+              <Icon name="upload-2-line" />
+              导入 Vibe…
+            </button>
+          )}
         </div>
+        {kind !== 'vibe' && labels.length > 0 && (
+          <div className="mfilter" role="toolbar" aria-label="按标签筛选">
+            <button
+              className={`mf-it ${label ? '' : 'on'}`}
+              aria-pressed={!label}
+              onClick={() => setLabel('')}
+            >
+              全部<span className="n">{ofKind.length}</span>
+            </button>
+            {labels.map(([l, n]) => (
+              <button
+                key={l}
+                className={`mf-it ${label === l ? 'on' : ''}`}
+                aria-pressed={label === l}
+                onClick={() => setLabel(label === l ? '' : l)}
+              >
+                {l}
+                <span className="n">{n}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="scroll" ref={list}>
           <Swap k={String(gen.current.n)}>
             {!loaded ? null : shown.length ? (
               <>
                 <FlipScope root={list}>
-                  <div className="mlist">
+                  <div className="mlist mgrid" onKeyDown={gridKey}>
                     {kind === 'vibe'
                       ? (shown as Vibe[]).map((v) => (
-                          <VibeRow
+                          <VibeCard
                             key={v.id}
                             v={v}
-                            open={open === v.id}
-                            onToggle={() => setOpen(open === v.id ? '' : v.id)}
-                            onShowImage={onShowImage}
+                            on={currentId === v.id}
+                            menuOpen={menu?.id === v.id}
+                            onSelect={() => setSel(v.id)}
+                            onMenu={
+                              v.library
+                                ? (at) => setMenu(menu?.id === v.id ? null : { at, id: v.id })
+                                : undefined
+                            }
                           />
                         ))
                       : (shown as Material[]).map((m) => (
-                          <Row
+                          <MaterialCard
                             key={m.id}
                             m={m}
-                            open={open === m.id}
+                            on={currentId === m.id}
                             fading={fading.includes(m.id)}
                             menuOpen={menu?.id === m.id}
-                            rename={rename?.id === m.id ? rename.text : null}
-                            peekIndex={peek?.id === m.id ? peek.i : -1}
-                            onToggle={() => {
-                              if (rename?.id === m.id) return;
-                              setOpen(open === m.id ? '' : m.id);
+                            onSelect={() => {
+                              if (rename && rename.id !== m.id) void commitRename(true);
+                              setSel(m.id);
                             }}
-                            onRename={(text) => setRename({ id: m.id, text })}
-                            onRenameDone={(save) => void commitRename(save)}
                             onMenu={(at) => setMenu(menu?.id === m.id ? null : { at, id: m.id })}
-                            onCopy={() => copy(m)}
-                            onSave={(part, text, asNew) => saveEdit(m, part, text, asNew)}
-                            onPoolChange={(item) =>
-                              setItems((all) => all.map((x) => (x.id === item.id ? item : x)))
-                            }
-                            onShowImage={onShowImage}
-                            onPeekMove={peekMove}
-                            onPeekLeave={peekLeave}
                           />
                         ))}
                   </div>
                 </FlipScope>
                 <div className="label lcount">
                   {shown.length} 个{sp(NOUN[kind]).trimEnd()}
+                  {label && ` · 标签“${label}”`}
                 </div>
               </>
             ) : (
@@ -481,23 +611,47 @@ export function MaterialsPage({
           </Swap>
         </div>
       </div>
+      {current && (
+        <div className="col detail mdetail" ref={detailCol} data-detail-id={current.id}>
+          {rz.handle}
+          <Swap k={`${kind}:${current.id}`} className="dswap">
+            <div className="dframe">
+              {curMaterial ? (
+                <MaterialDetail
+                  m={curMaterial}
+                  all={items}
+                  rename={rename?.id === curMaterial.id ? rename.text : null}
+                  onRename={(text) => setRename({ id: curMaterial.id, text })}
+                  onRenameDone={(save) => void commitRename(save)}
+                  onMenu={(at) => setMenu({ at, id: curMaterial.id })}
+                  onCopy={() => copy(curMaterial)}
+                  onSave={(part, text, asNew) => saveEdit(curMaterial, part, text, asNew)}
+                  onPoolChange={(item) =>
+                    setItems((all) => all.map((x) => (x.id === item.id ? item : x)))
+                  }
+                  onMeta={(patch) => void saveMeta(curMaterial, patch)}
+                  onShowImage={onShowImage}
+                />
+              ) : curVibe ? (
+                <VibeDetail
+                  v={curVibe}
+                  rename={rename?.id === curVibe.id ? rename.text : null}
+                  onRename={(text) => setRename({ id: curVibe.id, text })}
+                  onRenameDone={(save) => void commitRename(save)}
+                  onMenu={curVibe.library ? (at) => setMenu({ at, id: curVibe.id }) : undefined}
+                  onShowImage={onShowImage}
+                />
+              ) : null}
+            </div>
+          </Swap>
+        </div>
+      )}
       <ContextMenu
-        at={menuItem ? menu!.at : null}
+        at={menuItem || menuVibe ? menu!.at : null}
         onClose={() => setMenu(null)}
         className="lsp"
         items={menuItems(lastMenu.current)}
       />
-      <Pop
-        open={!!peek && !!peekItem}
-        onClose={() => setPeek(null)}
-        anchor={lastPeek.current ? `[data-mexrow="${CSS.escape(lastPeek.current.id)}"]` : undefined}
-        place="below-right"
-        className="popover tab-peek mex-peek"
-        passive
-        deps={[lastPeek.current?.id]}
-      >
-        {peekItem && <PeekCard ids={peekItem.examples} i={lastPeek.current!.i} />}
-      </Pop>
     </div>
   );
 }

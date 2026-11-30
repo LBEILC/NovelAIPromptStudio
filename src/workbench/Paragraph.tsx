@@ -166,7 +166,7 @@ export function ParagraphEditor({
         ) : null}
       </div>
     );
-  const off = !configured ? '请先在设置的"AI 服务"中完成配置' : '';
+  const off = !configured ? '请先在「设置 → AI 服务」中完成配置' : '';
   return (
     <div
       className="editor"
@@ -193,7 +193,7 @@ export function ParagraphEditor({
           onClick={() => !off && !busy && void transform('translate')}
         >
           <Icon name={busy === 'translate' ? 'loader-4-line' : 'arrow-down-line'} />
-          翻译成中文
+          翻译为中文
         </button>
         <button
           className={`btn quiet sm ${busy === 'rewrite' ? 'loading' : ''} ${off ? 'is-off' : ''}`}
@@ -225,7 +225,7 @@ export function ParagraphEditor({
         <span className="sp" />
         <button
           className="btn quiet sm"
-          data-tip={busy ? '停止这次 AI 请求，已经输入的文字保留' : undefined}
+          data-tip={busy ? '停止此次 AI 请求，已输入的文字将保留' : undefined}
           onClick={() => {
             // AI 正在处理：只停止这次请求，编辑框和已经输入的文字都留着
             if (busy && job.current) {

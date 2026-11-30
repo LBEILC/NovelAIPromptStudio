@@ -242,6 +242,9 @@ it(
             kind: operation,
             scale: 1.5,
             magnitude: 2,
+            ...(operation === 'enhance'
+              ? { steps: 40, prompt: { params: { ...project.params, steps: 40 } } }
+              : {}),
             rect: { x: 0, y: 0, width: 512, height: 512 },
             strength: 1,
             fullSize: true,
@@ -253,7 +256,7 @@ it(
         if (['upscale', 'enhance', 'inpaint'].includes(j.operation))
           return (
             await buildImageOperation(
-              j.project,
+              { ...j.project, ...j.operationDetails.prompt },
               j.operationPath,
               j.operationDetails,
               library,
@@ -289,6 +292,7 @@ it(
       for (let i = 0; i < restored.length; i++) {
         const hydrated = await storage.hydrate(restored[i]);
         const request = await build(hydrated);
+        if (hydrated.operation === 'enhance') expect(request.parameters.steps).toBe(40);
         request.parameters.seed ??= seed;
         expect(request, cases[i]).toEqual(requests[i]);
       }

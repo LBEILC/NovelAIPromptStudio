@@ -285,7 +285,7 @@ export function WorkbenchTabs(p: TabsProps) {
           {
             label: '新建空白作品',
             icon: 'file-add-line',
-            disabled: generation.settings.hasToken ? false : '填了 NovelAI 令牌才能生成',
+            disabled: generation.settings.hasToken ? false : '请先设置 NovelAI 持久令牌',
             onSelect: p.onNewBlank,
           },
           'sep' as const,
@@ -323,7 +323,7 @@ export function WorkbenchTabs(p: TabsProps) {
         <button
           className={`btn quiet sm icon tabs-page ${more.l ? '' : 'is-off'}`}
           data-enter="fade"
-          aria-label="向前翻"
+          aria-label="向前滚动"
           aria-disabled={!more.l || undefined}
           onClick={() => more.l && scrollBy(-1)}
         >
@@ -404,7 +404,7 @@ export function WorkbenchTabs(p: TabsProps) {
         <button
           className={`btn quiet sm icon tabs-page ${more.r ? '' : 'is-off'}`}
           data-enter="fade"
-          aria-label="向后翻"
+          aria-label="向后滚动"
           aria-disabled={!more.r || undefined}
           onClick={() => more.r && scrollBy(1)}
         >
@@ -417,7 +417,7 @@ export function WorkbenchTabs(p: TabsProps) {
         aria-label={generation.settings.hasToken ? '新建空白作品' : '打开图片'}
         data-tip={
           generation.settings.hasToken
-            ? '新建空白作品 · 右键可以打开图片'
+            ? '新建空白作品 · 右键可打开图片'
             : '打开图片 · 右键选择打开方式'
         }
         data-feature="new-blank"
@@ -453,7 +453,7 @@ export function WorkbenchTabs(p: TabsProps) {
             <span className="help mono">
               {peekTab.project.metadata.width} × {peekTab.project.metadata.height}
             </span>
-            <span className="help">{peekState(peekTab) || '还没有生成'}</span>
+            <span className="help">{peekState(peekTab) || '未生成'}</span>
           </>
         )}
         {peekTab?.project?.image_path && (
@@ -520,7 +520,7 @@ const TabItem = memo(function TabItem({
       className={`tab ${name ? '' : 'bare'} ${on ? 'on' : ''} ${lifted ? 'lifted' : ''} ${leaving ? 'leaving' : ''}`}
       role="tab"
       aria-selected={on}
-      aria-label={name || (img ? imageFileName(img) : '没有起名')}
+      aria-label={name || (img ? imageFileName(img) : '未命名')}
       tabIndex={on ? 0 : -1}
       data-enter="fade"
       data-no-tip=""

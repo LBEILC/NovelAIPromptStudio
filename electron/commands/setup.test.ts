@@ -218,7 +218,7 @@ it('rejects non-UI callers and invalid target paths before file operations', asy
     'agent.skill-install',
     'agent.skill-uninstall',
   ]) {
-    expect(() => validateCommand(name, { target: 'claude' }, 'agent')).toThrow('只供软件界面');
+    expect(() => validateCommand(name, { target: 'claude' }, 'agent')).toThrow('仅供软件界面');
   }
   for (const name of ['agent.skill-install', 'agent.skill-uninstall']) {
     expect(() => validateCommand(name, { target: '../other' }, 'ui')).toThrow('输入格式');

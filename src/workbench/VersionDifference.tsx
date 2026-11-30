@@ -95,7 +95,7 @@ export function VersionDifference({
         <span className="help">
           {redraw ? '重绘用的提示词与' : '与'}
           {against}相比{count ? ` · ${count} 处改动` : ''}
-          {redraw ? ' · 只作用于涂抹的区域' : ''}
+          {redraw ? ' · 仅作用于涂抹区域' : ''}
         </span>
       </div>
       {(diff.size || !!diff.params?.length) && (
@@ -135,13 +135,13 @@ export function VersionDifference({
           <div className="vp-g" key={i}>
             <span className="label">{p.label ? `段落 · ${p.label}` : '段落'}</span>
             {p.old && <p className="vp-p old">{w.old}</p>}
-            {p.now ? <p className="vp-p">{w.now}</p> : <p className="vp-p help">删除了这一段</p>}
+            {p.now ? <p className="vp-p">{w.now}</p> : <p className="vp-p help">已删除此段</p>}
           </div>
         );
       })}
       {!count && (
         <p className="help">
-          {diff.order ? '只调整了顺序' : redraw ? '重绘时没改提示词' : '没有改动'}
+          {diff.order ? '仅调整了顺序' : redraw ? '重绘时未修改提示词' : '无改动'}
         </p>
       )}
     </>

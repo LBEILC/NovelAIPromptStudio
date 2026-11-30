@@ -60,7 +60,7 @@ it('leaves preferences without relays untouched and keeps slot secrets, caches a
   expect(p.relayKey()).toBe('synthetic-one');
   p.saveRelay({ baseUrl: 'https://api.chr1.com', models: ['updated'] });
   expect(p.relayKey()).toBe('synthetic-one');
-  expect(() => p.switchRelay('hamubox')).toThrow('还没有保存 Key');
+  expect(() => p.switchRelay('hamubox')).toThrow('尚未保存 Key');
   expect(JSON.stringify(p.backup())).not.toMatch(/synthetic|keyEncrypted|relaySlots/);
   p.setRelayQuota('chr1', 0.8);
   expect(

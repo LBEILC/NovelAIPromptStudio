@@ -23,7 +23,7 @@ import { markLoaded } from '../kit/alpha';
 import { trashNotice } from '../lib/trashNotice';
 import { originGone, originMenu, trashImage } from './original';
 import { useSharedTrash } from '../shell/SharedTrash';
-import { ImageOps } from './ImageOps';
+import { ImageOps, draftSteps } from './ImageOps';
 import { DIRECTOR_TOOLS, DirectorOps } from './DirectorOps';
 import { Inpaint, inpaintDrawn, rerunInpaint } from './Inpaint';
 import { Outpaint, outpaintDrawn } from './Outpaint';
@@ -66,7 +66,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
     );
   const lost = (run: () => void) =>
     missing
-      ? { 'aria-disabled': true, 'data-tip': '图片文件找不到了', onClick: () => {} }
+      ? { 'aria-disabled': true, 'data-tip': '找不到图片文件', onClick: () => {} }
       : { onClick: run };
   const [version, setVersion] = useState<WorkVersion | null>(null);
   const [members, setMembers] = useState<ImageRecord[]>([]);
@@ -206,8 +206,8 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
   const blankText = gone
     ? version?.originState === 'trashed'
       ? '原图在回收站'
-      : '已去掉原图'
-    : '写好提示词后生成第一张';
+      : '已移除原图'
+    : '填写提示词后生成第一张图片';
   const vlabel =
     version?.isStart || originGone(version)
       ? '起点'
@@ -299,7 +299,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
         { label: '复制图片', icon: 'file-copy-line', onSelect: () => p.onCopyImage(image) },
         { label: '另存为…', icon: 'download-2-line', onSelect: () => p.onDownloadImage(image) },
         { label: '在文件夹中显示', icon: 'folder-open-line', onSelect: p.onReveal },
-      ].map((x) => (missing ? { ...x, disabled: '图片文件找不到了' } : x))
+      ].map((x) => (missing ? { ...x, disabled: '找不到图片文件' } : x))
     : [];
   const menuItems: MenuEntry[] =
     version && stageId && !gone
@@ -330,11 +330,11 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
                       }),
                 },
                 {
-                  label: '用这张做底图',
+                  label: '设为底图',
                   icon: 'image-edit-line',
                   onSelect: () =>
                     void invokeUI('reference.set-base', { tabId: tab.id, imageId: stageId })
-                      .then(() => notify({ text: '已设为底图，生成时按底图出图' }))
+                      .then(() => notify({ text: '已设为底图，生成时将按底图生成' }))
                       .catch((e) => notify({ text: (e as Error).message, tone: 'error' })),
                 },
                 'sep',
@@ -390,7 +390,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
           <div className="banner warn">
             <Icon name="alert-line" />
             <span>
-              这张图片已被移动或删除。提示词还在，可以继续编辑和复制；关闭这个标签页不影响其他标签页。
+              此图片已被移动或删除。提示词仍保留，可继续编辑和复制；关闭此标签页不影响其他标签页
             </span>
           </div>
         </div>
@@ -405,7 +405,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
           ) : allTrashed && !leaving ? (
             <div key={key} className="canvas-empty" data-enter="fade">
               <Icon name="delete-bin-line" />
-              这一版的图片都在回收站
+              此版本的图片均在回收站中
             </div>
           ) : value.src ? (
             <BlurImg
@@ -531,7 +531,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
             {tab.source.type === 'library' && tab.workOrigin && !tab.workSaved ? (
               <button
                 className={`btn sm ${missing ? 'is-off' : ''}`}
-                data-tip="另起的这个作品存进图片库，关掉标签页也能找回来"
+                data-tip="将此新作品存入图片库，关闭标签页后仍可在图片库中打开"
                 {...lost(() => void saveWork())}
               >
                 存为新作品
@@ -581,7 +581,8 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
                   imageId={stageId}
                   width={Number(members[index]?.metadata?.width) || undefined}
                   height={Number(members[index]?.metadata?.height) || undefined}
-                  off={missing ? '图片文件找不到了' : undefined}
+                  draftSteps={draftSteps(tab.project?.params)}
+                  off={missing ? '找不到图片文件' : undefined}
                   open={op === 'director' ? '' : op}
                   onOpen={setOp}
                 />
@@ -610,7 +611,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
                   imageId={stageId}
                   width={Number(members[index]?.metadata?.width) || undefined}
                   height={Number(members[index]?.metadata?.height) || undefined}
-                  off={missing ? '图片文件找不到了' : undefined}
+                  off={missing ? '找不到图片文件' : undefined}
                   open={op === 'director'}
                   onOpen={(o) => setOp(o ? 'director' : '')}
                   tool={dirTool}
@@ -623,17 +624,17 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
                 <span className="stage-sep" />
                 <button
                   className="btn quiet sm"
-                  aria-label="再来一次"
-                  data-tip="同样的框和涂抹，再重绘一次"
+                  aria-label="再次重绘"
+                  data-tip="使用相同的框和涂抹再次重绘"
                   onClick={() => void again()}
                 >
                   <Icon name="repeat-line" />
-                  <span className="lbl">再来一次</span>
+                  <span className="lbl">再次重绘</span>
                 </button>
                 <button
                   className="btn quiet sm"
-                  aria-label="和修之前对比"
-                  data-tip="和修之前对比"
+                  aria-label="与修改前对比"
+                  data-tip="与修改前对比"
                   onClick={() =>
                     openCompare(
                       tab.id,
@@ -643,7 +644,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
                   }
                 >
                   <Icon name="contrast-2-line" />
-                  <span className="lbl">和修之前对比</span>
+                  <span className="lbl">与修改前对比</span>
                 </button>
               </>
             )}
@@ -668,7 +669,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
               <b>Vibe {vibe + 1}</b>
             </div>
             <div className="vibe-img">
-              <span className="help">原图里只有编码，没有参考图</span>
+              <span className="help">原图中仅有编码，没有参考图</span>
             </div>
             <div className="frow">
               <span className="label">参考强度</span>
@@ -679,7 +680,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
               <span>
                 {vibes[vibe].information_extracted == null ? (
                   <>
-                    未知<span className="help"> · 原图里没有记录</span>
+                    未知<span className="help"> · 原图中未记录</span>
                   </>
                 ) : (
                   <span className="mono">

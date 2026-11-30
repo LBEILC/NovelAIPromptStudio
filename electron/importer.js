@@ -205,7 +205,7 @@ export async function inspectLibraryImportFiles(filePaths, { onProgress, signal 
         skipped += inspection.skipped;
       } else if (DIRECT_IMAGE_EXTENSIONS.has(extension)) {
         if (stat.size > IMPORT_LIMITS.maxImageBytes)
-          throw new Error(`单张图片不能超过 ${readableBytes(IMPORT_LIMITS.maxImageBytes)}`);
+          throw new Error(`单张图片不可超过 ${readableBytes(IMPORT_LIMITS.maxImageBytes)}`);
         plans.push({
           kind: 'image',
           filePath,
@@ -266,7 +266,7 @@ async function processZipPlan(plan, temporaryDirectory, processSource, recordFai
           const readStream = await zipfile.openReadStreamPromise(entry);
           await pipeline(readStream, fs.createWriteStream(temporaryPath, { flags: 'wx' }));
           if (!isPngSignature(await firstBytes(temporaryPath, PNG_SIGNATURE.length))) {
-            throw new Error('扩展名是 PNG，但文件签名不匹配');
+            throw new Error('扩展名为 PNG，但文件内容不是 PNG');
           }
           await processSource(
             temporaryPath,
@@ -319,7 +319,7 @@ export async function generateZipEntryPreviews({
         const readStream = await zipfile.openReadStreamPromise(entry);
         await pipeline(readStream, fs.createWriteStream(sourcePath, { flags: 'wx' }));
         if (!isPngSignature(await firstBytes(sourcePath, PNG_SIGNATURE.length))) {
-          throw new Error('扩展名是 PNG，但文件签名不匹配');
+          throw new Error('扩展名为 PNG，但文件内容不是 PNG');
         }
         const previewInfo = await sharp(sourcePath)
           .rotate()

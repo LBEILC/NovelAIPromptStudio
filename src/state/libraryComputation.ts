@@ -196,7 +196,8 @@ export function useLibraryComputation({
       if (data.error) handleError(new Error(data.error));
       else acceptGroups(data.groups || []);
     };
-    worker.onerror = (event) => handleError(new Error(event.message || '后台计算发生错误'));
+    worker.onerror = (event) =>
+      handleError(new Error(event.message || '图片库计算失败，请稍后重试'));
     worker.postMessage(payload);
     return () => {
       worker.terminate();

@@ -3,7 +3,9 @@ import { storeBaseImage } from '../baseImage.js';
 import path from 'node:path';
 import { MODEL_CAPS, MAX_VIBES, MAX_PRECISE } from '../../src/shared/params.ts';
 import { hydrateParameters, normalizeSettings } from '../params.js';
-import { referenceImage } from '../vibeLibrary.js';
+import { importVibeFiles } from '../vibeImport.js';
+import { modelKey } from '../vibes.js';
+import { describeVibe, referenceImage } from '../vibeLibrary.js';
 import { promptDocumentProject } from '../../src/lib/promptDocument.ts';
 import { CommandError } from './registry.js';
 
@@ -21,7 +23,7 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
   const update = (input, fn) =>
     edit(input, (doc) => fn(hydrateParameters(promptDocumentProject(doc))));
   async function readImage(input, caller) {
-    if (input.path && input.imageId) fail('只能指定一个参考来源');
+    if (input.path && input.imageId) fail('仅可指定一个参考来源');
     let source = input.path,
       name;
     if (input.imageId) {
@@ -41,7 +43,7 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
       ['costume', 'character_mainoutfit', 'character&style_anyoutfit'].includes(type) &&
       !caps?.outfit
     )
-      fail('这个模型不支持服装参考');
+      fail('此模型不支持服装参考');
   }
   function withImageEffort(project) {
     return project.params.effort === 'Medium'
@@ -52,20 +54,24 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
     const p = draft(input),
       other = kind === 'vibes' ? 'precise' : 'vibes';
     const caps = MODEL_CAPS[p.params.model];
-    if (!(kind === 'vibes' ? caps.references : caps.precise)) fail('这个模型不支持添加参考图');
+    if (!(kind === 'vibes' ? caps.references : caps.precise)) fail('此模型不支持添加参考图');
     if (kind === 'precise') validateType(input.type, caps.precise);
-    if (p.references[other].length) fail('Vibe 与精确参考不能同时使用');
+    if (p.references[other].length) fail('Vibe 与精确参考不可同时使用');
     if (p.references[kind].length >= (kind === 'vibes' ? MAX_VIBES : MAX_PRECISE))
       fail('参考图已达到上限');
     if ([input.path, input.imageId, input.libraryId].filter(Boolean).length > 1)
-      fail('只能指定一个参考来源');
-    let name,
-      libraryId = input.libraryId,
-      thumbnail;
+      fail('仅可指定一个参考来源');
+    const libraryId = input.libraryId;
+    let name, thumbnail, item;
     if (libraryId) {
-      const item = library.get(libraryId);
+      item = library.get(libraryId);
       if (!item) throw new CommandError('not_found', 'Vibe 不存在');
       thumbnail = item.thumbnail || null;
+      // Keep the full source in the draft so removing the library item cannot change a later encode.
+      if (item.image && thumbnail?.split(',')[1] !== item.image) {
+        const image = await referenceImage(`data:;base64,${item.image}`);
+        thumbnail = `data:image/png;base64,${image.toString('base64')}`;
+      }
       name = item.name;
     } else {
       ({ thumbnail, name } = await readImage(input, caller));
@@ -90,13 +96,19 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
             strength: 1,
             fidelity: 1,
           };
-    if (libraryId) {
-      const d = library.get(libraryId);
-      ref.information = d.importInfo.information_extracted;
-      if (library.variant(d, p.params.model, ref.information)) {
+    if (item) {
+      const first = Object.values(item.encodings[modelKey(p.params.model)] || {})[0];
+      ref.information =
+        item.importInfo?.information_extracted ??
+        first?.params?.information_extracted ??
+        (item.type === 'encoding' ? null : ref.information);
+      const cached = library.variant(item, p.params.model, ref.information);
+      if (cached) {
+        ref.encoding = cached.encoding;
+        ref.model = p.params.model;
         ref.encode = null;
-        ref.file = `${d.id}.naiv4vibe`;
-      } else if (!d.image) fail('这个 Vibe 没有适用于当前模型的编码');
+        ref.file = `${item.id}.naiv4vibe`;
+      } else if (!item.image) fail('此 Vibe 没有适用于当前模型的编码');
     }
     const result = await update(input, (next) => ({
       ...(kind === 'precise' ? withImageEffort(next) : next),
@@ -105,7 +117,7 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
     return kind === 'precise'
       ? {
           ...result,
-          notes: p.params.effort === 'Medium' ? ['精确参考需要 High，Effort 已改成 High'] : [],
+          notes: p.params.effort === 'Medium' ? ['精确参考须使用 High，Effort 已改为 High'] : [],
         }
       : result;
   }
@@ -126,20 +138,20 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
       // 只报目标模型没有的档位被换掉（doc/design.md 2.26）；Effort、噪声计划这类跟着模型走的不报。
       // 界面把它们接在"已换成 V4 Full："后面
       for (const [key, label, list] of [
-        ['quality', '质量 Tag 改成了', caps.qualities],
-        ['uc', '负面预设改成了', caps.ucPresets],
+        ['quality', '质量 Tag 已改为', caps.qualities],
+        ['uc', '负面预设已改为', caps.ucPresets],
       ])
         if (requested[key] !== next[key] && !list.includes(requested[key]))
-          notes.push(`${label} ${next[key]}（${caps.name} 没有 ${requested[key]}）`);
+          notes.push(`${label} ${next[key]}（${caps.name} 不支持 ${requested[key]}）`);
       const references = structuredClone(p.references);
       if (input.dropReferences && !caps.references) references.vibes = [];
       if (input.dropReferences && !caps.precise) references.precise = [];
       if (next.effort === 'Medium' && references.precise.some((r) => r.thumbnail))
-        fail('有精确参考时只能用 High');
+        fail('使用精确参考时仅支持 High');
       if (next.model !== p.params.model && caps.precise?.strengthMax === 1) {
         const over = references.precise.filter((r) => r.strength > 1);
         for (const r of over) r.strength = 1;
-        if (over.length) notes.push(`${over.length} 个精确参考的强度超过 1，已改成 1`);
+        if (over.length) notes.push(`${over.length} 个精确参考的强度超过 1，已改为 1`);
       }
       if (next.model !== p.params.model)
         for (const v of references.vibes) {
@@ -169,7 +181,7 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
         if (value !== undefined && (!Number.isFinite(value) || value < min || value > 0.99))
           fail('底图参数无效');
       }
-      if (input.path && input.imageId) fail('只能指定一个参考来源');
+      if (input.path && input.imageId) fail('仅可指定一个参考来源');
       let base = p.references.base;
       let source = input.path,
         name;
@@ -245,9 +257,9 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
         const allowed = vibe ? ['strength', 'information'] : ['strength', 'type', 'fidelity'];
         for (const key of ['strength', 'information', 'type', 'fidelity'])
           if (input[key] !== undefined) {
-            if (!allowed.includes(key)) fail('这个参考不支持该参数');
+            if (!allowed.includes(key)) fail('此参考不支持该参数');
             if (key === 'information' && (!vibe.thumbnail || vibe.information === null))
-              fail('没有原图或信息提取记录，无法重新提取');
+              fail('缺少原图或信息提取记录，无法重新提取');
             ref[key] = input[key];
           }
         if (vibe && input.information !== undefined)
@@ -270,6 +282,23 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
           precise: p.references.precise.filter((v) => v.id !== input.id),
         },
       })),
+    'vibe.import': async ({ paths }, caller) => {
+      const files = paths ?? (await services.selectVibeFiles(caller));
+      if (!files) return { items: [], skipped: [], canceled: true };
+      return importVibeFiles(library, files);
+    },
+    'vibe.rename': ({ id, name }) => {
+      const doc = library.get(id);
+      if (!doc) throw new CommandError('not_found', 'Vibe 库中找不到此 Vibe');
+      const next = { ...doc, name: name.trim() };
+      if (!next.name) fail('名称不可为空');
+      library.save(next);
+      return { item: describeVibe(next) };
+    },
+    'vibe.delete': ({ id }) => {
+      library.remove(id);
+      return {};
+    },
     'vibe.library': () => ({ items: library.list() }),
   };
 }

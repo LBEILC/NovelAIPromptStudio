@@ -112,7 +112,7 @@ export function createNetworkManager({
     if (phase === 'blocked')
       throw new CommandError(
         'network',
-        '网络设置没能生效，已暂停联网，请到设置的“网络”里重新保存',
+        '网络设置未生效，已暂停联网，请在「设置 → 网络」中重新保存',
         {
           machineCode: error,
         },

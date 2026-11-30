@@ -242,10 +242,10 @@ export function useVersionState({
         if (errorCode(e) !== 'needs_confirm') throw e;
         const d = errorDetails<{ branches: number; versions: number; images: number }>(e);
         const body = !d
-          ? `${label}${sp}后面还有别的版本，会一起删除。`
+          ? `${label}${sp}之后还有其他版本，将一并删除`
           : kind === 'branch'
-            ? `${label}${sp}下面还有 ${Math.max(1, d.branches - 1)} 个分支，会一起删除。共 ${d.versions} 版，${d.images} 张图移入回收站。`
-            : `${label}${sp}后面还有 ${d.versions - 1} 版${d.branches ? `（其中有 ${d.branches} 个分支）` : ''}，会一起删除。共 ${d.versions} 版，${d.images} 张图移入回收站。`;
+            ? `${label}${sp}下还有 ${Math.max(1, d.branches - 1)} 个分支，将一并删除。共 ${d.versions} 版，${d.images} 张图片将移入回收站`
+            : `${label}${sp}之后还有 ${d.versions - 1} 版${d.branches ? `（含 ${d.branches} 个分支）` : ''}，将一并删除。共 ${d.versions} 版，${d.images} 张图片将移入回收站`;
         if (!(await ask({ title: `删除${label}？`, body, ok: '删除', danger: true }))) return;
         r = await run(true);
       }
@@ -254,8 +254,8 @@ export function useVersionState({
         text:
           errorCode(e) === 'branch_generating'
             ? kind === 'branch'
-              ? '这条分支正在生成'
-              : '这一版或之后的版本正在生成'
+              ? '此分支正在生成'
+              : '此版本或之后的版本正在生成'
             : `删除失败：${(e as Error).message}`,
         tone: 'error',
       });
@@ -267,9 +267,9 @@ export function useVersionState({
         ? `${label}：${r.versions} 版`
         : kind === 'only'
           ? label
-          : `${label}${r.versions > 1 ? `和之后的 ${r.versions - 1} 版` : ''}`;
+          : `${label}${r.versions > 1 ? `及之后的 ${r.versions - 1} 版` : ''}`;
     notify({
-      text: `已删除${what}${r.images ? `，${r.images} 张图已移入回收站` : ''}${kind === 'only' && byId(v.parentId) ? `，后面的版本接到${name(byId(v.parentId)!)}下面` : ''}${r.cancelledJobs ? `，取消了 ${r.cancelledJobs} 个待确认的 Agent 生成` : ''}`,
+      text: `已删除${what}${r.images ? `，${r.images} 张图片已移入回收站` : ''}${kind === 'only' && byId(v.parentId) ? `，之后的版本已接到${name(byId(v.parentId)!)}之下` : ''}${r.cancelledJobs ? `，已取消 ${r.cancelledJobs} 个待确认的 Agent 生成` : ''}`,
       action: {
         label: '撤销',
         onClick: () =>
@@ -294,7 +294,7 @@ export function useVersionState({
     fork?: boolean,
     row?: boolean,
   ): MenuEntry[] => [
-    ...(fork ? [{ label: '切换到这一支', onSelect: () => void go(v) }, 'sep' as const] : []),
+    ...(fork ? [{ label: '切换到此分支', onSelect: () => void go(v) }, 'sep' as const] : []),
     // 挑图（1.8.6，2.47）：一版有 2 张以上时
     ...(row && v.parentId && v.images.filter((i) => !i.deleted).length > 1
       ? [
@@ -310,7 +310,7 @@ export function useVersionState({
     ...(row && isRedraw(v)
       ? [
           {
-            label: '用这次重绘的提示词',
+            label: '使用此次重绘的提示词',
             onSelect: () => void applyRedrawPrompt({ tabId: tab.id, version: v, before, notify }),
           },
           'sep' as const,
@@ -324,9 +324,9 @@ export function useVersionState({
           ...(subtree(v).length > 1
             ? [
                 {
-                  label: '只删除这一版',
+                  label: '仅删除此版本',
                   danger: true,
-                  disabled: ownBusy(v) ? '这一版正在生成' : false,
+                  disabled: ownBusy(v) ? '此版本正在生成' : false,
                   onSelect: () => void remove('only', v),
                 },
               ]
@@ -334,10 +334,10 @@ export function useVersionState({
           {
             label:
               subtree(v).length > 1
-                ? `删除这一版和之后的 ${subtree(v).length - 1} 版`
-                : '删除这一版',
+                ? `删除此版本及之后的 ${subtree(v).length - 1} 版`
+                : '删除此版本',
             danger: true,
-            disabled: treeBusy(v) ? '这一版或之后的版本正在生成' : false,
+            disabled: treeBusy(v) ? '此版本或之后的版本正在生成' : false,
             onSelect: () => void remove('version', v),
           },
         ]
@@ -348,7 +348,7 @@ export function useVersionState({
           {
             label: '删除分支',
             danger: true,
-            disabled: branchBusy(v) ? '这条分支正在生成' : false,
+            disabled: branchBusy(v) ? '此分支正在生成' : false,
             onSelect: () => void remove('branch', v),
           },
         ]
@@ -375,7 +375,7 @@ export function useVersionState({
     ...(current && stageImage && imageId !== stageImage
       ? [
           {
-            label: '和当前这张对比',
+            label: '与当前图片对比',
             icon: 'contrast-2-line',
             onSelect: () =>
               openCompare(
@@ -396,7 +396,7 @@ export function useVersionState({
     ...(v.images.find((i) => i.projectId === imageId)?.random?.blocks.length
       ? [
           {
-            label: '用这张抽到的内容',
+            label: '使用此图的抽取结果',
             icon: 'dice-line',
             onSelect: () =>
               void applyRandom({ tabId: tab.id, versionId: v.id, imageId, before, notify }),

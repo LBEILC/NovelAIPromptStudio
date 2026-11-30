@@ -51,13 +51,14 @@ import { saveWorkbenchImage } from './saveWorkbenchImage.js';
 /** @typedef {{
  * startupPhase?:(phase:string)=>void,
  * directory:string, version:string,
- * network?:ReturnType<import('../network.js').createNetworkManager>, fetcher?:typeof fetch,
+ * network?:ReturnType<import('../network.js').createNetworkManager>, fetcher?:typeof fetch, isOnline?:()=>boolean,
  * readImage:(path:string)=>Promise<Project>, readSource:(source:Source)=>Promise<Project>,
  * importImage:(path:string,draft?:Project)=>Promise<Project>,
  * database:Awaited<ReturnType<import('../database.js').openDatabase>>,
  * busy:()=>boolean, prepareUI?:()=>Promise<void>, emit?:(event:CommandEvent, exclude?:Electron.WebContents)=>void,
  * remember?:(tab:Tab)=>void
  * handlers?:Partial<Handlers>
+ * selectVibeFiles?:(caller:Caller)=>Promise<string[]|null>,
  * selectSource?:(caller:Caller)=>Promise<Source|null>, readyLibrary?:()=>Promise<void>
  * beforeCommand?:(name:Name)=>Promise<void>
  * preferences?:ReturnType<import('../preferences.js').openPreferences>, generationBaseUrl?:string
@@ -137,7 +138,7 @@ export async function createCommands(services) {
   };
   /** @param {Tab} value */
   const full = (value) => {
-    if (!value.project) throw new CommandError('not_found', '这个标签页没有可读取的提示词');
+    if (!value.project) throw new CommandError('not_found', '此标签页没有可读取的提示词');
     const refreshed = services.database.vibeLibrary.refresh({
       ...value.project,
       nsfw: services.database.nsfw.state(value.project),
@@ -228,7 +229,7 @@ export async function createCommands(services) {
           (t.block === undefined || target.block === undefined || t.block === target.block),
       )
     )
-      throw new CommandError('conflict', '用户正在编辑这个块，请稍后重新读取');
+      throw new CommandError('conflict', '用户正在编辑此块，请稍后重新读取');
   };
   /** @param {import('../../src/shared/commands').TabInput & {scope?:string,block?:number}} input @param {(doc:Document)=>Document|Project} change */
   async function edit(input, change) {
@@ -425,7 +426,7 @@ export async function createCommands(services) {
       edit(input, (doc) => {
         const { si, section } = locate(doc, input),
           block = section.blocks[input.block];
-        if (block.type !== 'tags') throw new CommandError('invalid_input', '只能向 Tag 块添加 Tag');
+        if (block.type !== 'tags') throw new CommandError('invalid_input', '仅可向 Tag 块添加 Tag');
         if (input.before !== undefined && input.before > block.tags.length)
           throw new CommandError('invalid_input', '插入位置超出 Tag 块');
         return insertTags(doc, si, input.block, input.text, input.before);
@@ -710,7 +711,7 @@ export async function createCommands(services) {
     },
     'workbench.undo': async (input) => {
       const item = undo.get(input.undoId);
-      if (!item) throw new CommandError('not_found', '这次修改已无法撤销');
+      if (!item) throw new CommandError('not_found', '此次修改已无法撤销');
       const value = tab(item.tabId);
       revision(item.revision, value.revision || 0);
       const next = store.get();
@@ -758,7 +759,7 @@ export async function createCommands(services) {
   async function members(input, action) {
     revision(input.expectedRevision, store.revision());
     if (collection(input.collectionId).kind !== 'manual')
-      throw new CommandError('invalid_input', '智能收藏集按筛选条件收录图片，不能直接修改');
+      throw new CommandError('invalid_input', '智能收藏集按筛选条件收录图片，不可直接修改');
     if (source() === 'agent') input.ids.forEach(project);
     const results = services.database.updateCollectionProjects(
       input.collectionId,
@@ -784,7 +785,7 @@ export async function createCommands(services) {
         def = commandRegistry[key];
       await services.beforeCommand?.(key);
       if (services.busy() && def.mutation)
-        throw new CommandError('app_busy', '软件正在处理图片库，请稍后再试');
+        throw new CommandError('app_busy', '本软件正在处理图片库，请稍后重试');
       if (origin === 'agent' || key === 'workbench.list' || key === 'workbench.get')
         await services.prepareUI?.();
       const run = async () => {

@@ -259,7 +259,7 @@ describe('ChatGPT authorization and credentials', () => {
       'quota',
       'manage-usage',
     ]) {
-      expect(() => validateCommand(`ai.chatgpt.${command}`, {}, 'agent')).toThrow('只供软件界面');
+      expect(() => validateCommand(`ai.chatgpt.${command}`, {}, 'agent')).toThrow('仅供软件界面');
     }
   });
   it('migrates legacy API keys and ignores read-only settings without resetting partial saves', () => {

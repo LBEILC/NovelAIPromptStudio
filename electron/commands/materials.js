@@ -1,4 +1,5 @@
-import { extractEmbeddedVibes } from '../vibes.js';
+import { extractEmbeddedVibes, fingerprintVibe } from '../vibes.js';
+import { describeVibe } from '../vibeLibrary.js';
 import crypto from 'node:crypto';
 import { CommandError } from './registry.js';
 import { parsePrompt } from '../../src/lib/prompt.js';
@@ -90,7 +91,7 @@ function characterMaterial(document, character) {
 
 function promptSet(document) {
   if (!document.scopes.some((s) => s.blocks.some((b) => b.content.trim())))
-    throw new CommandError('invalid_input', '提示词是空的');
+    throw new CommandError('invalid_input', '提示词为空');
   const structure = document.project.prompt_structure;
   const base = document.scopes.find((s) => s.scope.key === 'base:prompt');
   const negative = document.scopes.find((s) => s.scope.key === 'base:undesired');
@@ -258,7 +259,21 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
       };
     },
     'material.vibes': async () => {
-      const found = new Map();
+      const byEncoding = new Map();
+      const items = [];
+      for (const doc of services.database.vibeLibrary.documents()) {
+        const { id, name, thumbnail, models } = describeVibe(doc);
+        const item = { id, name, thumbnail, models, library: true, sources: [] };
+        items.push(item);
+        for (const variants of Object.values(doc.encodings)) {
+          for (const { encoding } of Object.values(variants)) {
+            const key = fingerprintVibe(encoding);
+            if (!byEncoding.has(key)) byEncoding.set(key, new Set());
+            byEncoding.get(key).add(item);
+          }
+        }
+      }
+      let number = 0;
       for (const card of await services.database.loadLibraryCards()) {
         if (!card.vibe_fingerprint) continue;
         const p = services.database.loadProject(card.id);
@@ -269,14 +284,41 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
           continue;
         }
         for (const vibe of extractEmbeddedVibes(raw.parsed || raw, p.metadata.model)) {
-          const id = crypto.createHash('sha256').update(vibe.encoding).digest('hex');
-          if (!found.has(id)) found.set(id, { id, name: `Vibe ${found.size + 1}`, sources: [] });
-          found
-            .get(id)
-            .sources.push({ id: card.id, name: card.name, thumbnail: card.thumbnail_path });
+          const id = fingerprintVibe(vibe.encoding);
+          if (!byEncoding.has(id)) {
+            const item = {
+              id,
+              name: `Vibe ${++number}`,
+              library: false,
+              thumbnail: null,
+              models: [],
+              sources: [],
+            };
+            items.push(item);
+            byEncoding.set(id, [item]);
+          }
+          for (const item of byEncoding.get(id)) {
+            if (item.sources.at(-1)?.id !== card.id)
+              item.sources.push({ id: card.id, name: card.name, thumbnail: card.thumbnail_path });
+          }
         }
       }
-      return { items: [...found.values()] };
+      return { items };
+    },
+    'material.meta': ({ id, labels, examples, cover }) => {
+      const next = read(id);
+      if (labels !== undefined) {
+        next.labels = [...new Set(labels.map((label) => label.trim()).filter(Boolean))];
+        if (next.labels.length > 12 || next.labels.some((label) => [...label].length > 20))
+          throw new CommandError('invalid_input', '标签数量或长度超出限制');
+      }
+      if (examples !== undefined)
+        next.examples = [...new Set(examples)].filter((imageId) =>
+          services.database.hasProject(imageId),
+        );
+      if (cover !== undefined) next.cover = cover;
+      if (!next.examples?.includes(next.cover)) delete next.cover;
+      return { item: db.update(id, next) };
     },
     'material.list': () => ({ items: db.list() }),
     'material.save': (input) => {
@@ -300,7 +342,7 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
       let value;
       if (input.block !== undefined && section.scope.polarity === 'undesired') {
         const content = joinNegative(section.blocks.map((block) => block.content));
-        if (!content) throw new CommandError('invalid_input', '素材内容不能为空');
+        if (!content) throw new CommandError('invalid_input', '素材内容不可为空');
         value = { kind: 'block', negative: true, blocks: [createTagBlock(content)] };
       } else if (input.block !== undefined) {
         locate(current.document, input);
@@ -323,11 +365,11 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
       if (material.kind === 'set') throw new CommandError('invalid_input', '整套提示词不支持编辑');
       if (material.kind === 'pool') throw new CommandError('invalid_input', '请使用随机池条目命令');
       if (typeof text !== 'string' || !text.trim())
-        throw new CommandError('invalid_input', '素材内容不能为空');
+        throw new CommandError('invalid_input', '素材内容不可为空');
       if (material.kind === 'block' && negative !== undefined)
-        throw new CommandError('invalid_input', '常用块没有负面提示词');
+        throw new CommandError('invalid_input', '此常用块不含负面提示词');
       if (negative && block !== undefined)
-        throw new CommandError('invalid_input', '负面提示词和块位置不能同时指定');
+        throw new CommandError('invalid_input', '负面提示词和块位置不可同时指定');
       const next = structuredClone(material);
       if (negative) {
         const base = parsePromptSection('placeholder').blocks[0];
@@ -346,6 +388,7 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
               .blocks[0];
         if (next.blocks[index].type === 'paragraph') delete next.blocks[index].translation;
       }
+      if (asNew) delete next.cover;
       return { item: db.update(id, next, asNew) };
     },
     'material.delete': ({ id }) => {
@@ -357,7 +400,7 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
       if (material.kind === 'pool')
         throw new CommandError('invalid_input', '请使用 block.random.insert');
       if (material.kind === 'set' && (input.scope !== undefined || input.before !== undefined))
-        throw new CommandError('invalid_input', '套用整套提示词不能指定插入位置');
+        throw new CommandError('invalid_input', '套用整套提示词时不可指定插入位置');
       const result = await edit(input, (doc) => {
         if (material.kind === 'set') return applyPromptSet(doc, material);
         if (material.kind === 'character') {
@@ -391,7 +434,7 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
         if (!!material.negative !== negative)
           throw new CommandError(
             'invalid_input',
-            material.negative ? '负面常用块只能插入负面提示词' : '这个常用块只能插入正面提示词',
+            material.negative ? '负面常用块仅可插入负面提示词' : '此常用块仅可插入正面提示词',
           );
         if (negative) {
           const last = section.blocks.at(-1);

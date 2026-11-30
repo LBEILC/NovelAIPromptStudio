@@ -110,7 +110,7 @@ export async function relayChecks({ h, generationService }) {
   await h.click('模型');
   await h.check(
     '未提供的 V4 Full 不可选并说明原因',
-    `(()=>{const e=[...document.querySelectorAll('[role=menuitem]')].find(e=>e.textContent.trim()==='V4 Full');return !!e&&(e.disabled||e.getAttribute('aria-disabled')==='true')&&e.getAttribute('data-tip')==='中转站没有这个模型';})()`,
+    `(()=>{const e=[...document.querySelectorAll('[role=menuitem]')].find(e=>e.textContent.trim()==='V4 Full');return !!e&&(e.disabled||e.getAttribute('aria-disabled')==='true')&&e.getAttribute('data-tip')==='中转站不提供此模型';})()`,
   );
   await h.key('Escape');
   await h.section('NovelAI 账号');

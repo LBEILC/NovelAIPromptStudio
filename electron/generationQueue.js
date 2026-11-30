@@ -252,7 +252,7 @@ export function createGenerationQueue({
       const job = find(id);
       if (job.operation === 'director') throw new Error('导演工具每个任务只发送一次请求');
       if (job.continuous || !['queued', 'generating'].includes(job.state))
-        throw new Error('这项任务不能修改张数');
+        throw new Error('此任务不可修改张数');
       if (
         !Number.isSafeInteger(count) ||
         count < job.completed ||
@@ -269,14 +269,14 @@ export function createGenerationQueue({
     },
     skip(id) {
       const job = find(id);
-      if (job.state !== 'generating') throw new Error('这项任务没有正在生成');
+      if (job.state !== 'generating') throw new Error('此任务未在生成');
       job.skipped = true;
       job.stop = true;
       publish();
     },
     defer(id, deferred) {
       const job = find(id);
-      if (job.state !== 'queued') throw new Error('只能暂缓排队中的任务');
+      if (job.state !== 'queued') throw new Error('仅可暂缓排队中的任务');
       job.deferred = deferred;
       publish();
       void drain();
@@ -285,10 +285,10 @@ export function createGenerationQueue({
       const job = find(id),
         target = before ? find(before) : null;
       if (job.state !== 'queued' || target?.state === 'generating')
-        throw new Error('不能移动正在生成的任务');
+        throw new Error('不可移动正在生成的任务');
       if (job === target) return;
       const active = jobs.findIndex((j) => j.state === 'generating');
-      if (target && jobs.indexOf(target) <= active) throw new Error('不能插到正在生成的任务前');
+      if (target && jobs.indexOf(target) <= active) throw new Error('不可插入到正在生成的任务之前');
       jobs.splice(jobs.indexOf(job), 1);
       jobs.splice(target ? jobs.indexOf(target) : jobs.length, 0, job);
       publish();
@@ -318,7 +318,7 @@ export function createGenerationQueue({
     },
     restoreRemoved(id) {
       const entry = removed.get(id);
-      if (!entry) throw new Error('没有可恢复的任务');
+      if (!entry) throw new Error('暂无可恢复的任务');
       jobs.splice(jobs.indexOf(entry.job), 1);
       clearTimeout(entry.timer);
       entry.job.undoAvailable = false;
@@ -343,7 +343,7 @@ export function createGenerationQueue({
     },
     retry(id) {
       const job = find(id);
-      if (job.state !== 'failed') throw new Error('这项任务没有失败');
+      if (job.state !== 'failed') throw new Error('此任务未失败');
       // Keep the original remaining slots when retrying.
       job.continuous = false;
       job.stop = false;

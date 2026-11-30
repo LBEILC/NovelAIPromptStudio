@@ -1,5 +1,5 @@
 // @ts-check
-import { PRECISE_TYPES, MODEL_ORDER } from '../../src/shared/params.ts';
+import { PRECISE_TYPES, MODEL_ORDER, validParameterNumber } from '../../src/shared/params.ts';
 import { validSettingsPatch } from './parameterValidation.js';
 /** @typedef {import('../../src/shared/commands').CommandName} CommandName */
 /** @typedef {import('../../src/shared/commands').CommandErrorCode} CommandErrorCode */
@@ -137,6 +137,12 @@ export const commandRegistry = {
     required: ['requestId', 'groups'],
     uiOnly: true,
   },
+  'material.meta': {
+    fields: { id: 'string', labels: 'labels', examples: 'stringList', cover: 'nullableId' },
+    required: ['id'],
+    mutation: true,
+    uiOnly: true,
+  },
   'material.vibes': { fields: {}, uiOnly: true },
   'material.list': { fields: {}, example: {} },
   'material.save': {
@@ -256,6 +262,14 @@ export const commandRegistry = {
     required: ['tabId', 'id'],
     mutation: true,
   },
+  'vibe.import': { fields: { paths: 'stringList' }, mutation: true, uiOnly: true },
+  'vibe.rename': {
+    fields: { id: 'string', name: 'string' },
+    required: ['id', 'name'],
+    mutation: true,
+    uiOnly: true,
+  },
+  'vibe.delete': { fields: { id: 'string' }, required: ['id'], mutation: true, uiOnly: true },
   'vibe.library': { fields: {} },
   'image.grid': {
     fields: { ...tab, imageId: 'string', step: 'integer' },
@@ -339,6 +353,7 @@ export const commandRegistry = {
       imageId: 'string',
       magnitude: 'integer',
       scale: 'enhanceScale',
+      steps: 'integer',
     },
     required: ['tabId', 'op', 'imageId'],
   },
@@ -348,7 +363,13 @@ export const commandRegistry = {
     mutation: true,
   },
   'generate.enhance': {
-    fields: { ...tab, imageId: 'string', magnitude: 'integer', scale: 'enhanceScale' },
+    fields: {
+      ...tab,
+      imageId: 'string',
+      magnitude: 'integer',
+      scale: 'enhanceScale',
+      steps: 'integer',
+    },
     required: ['tabId', 'imageId', 'magnitude', 'scale'],
     mutation: true,
   },
@@ -425,7 +446,7 @@ export const commandRegistry = {
   'account.relay.switch': { fields: { slot: 'string' }, required: ['slot'], uiOnly: true },
   'account.relay.usage': { fields: {}, uiOnly: true },
   'account.relay.open-site': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
-  'account.refresh': { fields: {}, uiOnly: true },
+  'account.refresh': { fields: { ifStale: 'boolean' }, uiOnly: true },
   'settings.generation.save': {
     fields: {
       blankModel: ['last', ...MODEL_ORDER].join('|'),
@@ -913,6 +934,9 @@ function valid(value, type) {
       new Set(value).size === value.length &&
       value.every((s) => ['cards', 'thumbnails', 'blurred'].includes(s))
     );
+  if (type === 'nullableId') return value === null || valid(value, 'string');
+  if (type === 'labels')
+    return Array.isArray(value) && value.every((label) => typeof label === 'string');
   if (type === 'stringList')
     return (
       Array.isArray(value) && value.length <= 10000 && value.every((item) => valid(item, 'string'))
@@ -1095,7 +1119,7 @@ export function validateCommand(name, input, source) {
     Object.hasOwn(commandRegistry, name) &&
     commandRegistry[/** @type {CommandName} */ (name)].uiOnly
   )
-    throw new CommandError('forbidden', '这个命令只供软件界面使用');
+    throw new CommandError('forbidden', '此命令仅供软件界面使用');
   if (
     source === 'agent' &&
     ![
@@ -1110,13 +1134,12 @@ export function validateCommand(name, input, source) {
     (/^(settings?|preferences?|keys?|secrets?|account|generation)\./i.test(name) ||
       /(?:permanent|empty|delete|purge|restore)/i.test(name))
   )
-    throw new CommandError('forbidden', '这个命令不在 Agent 可用范围内');
+    throw new CommandError('forbidden', '此命令不在 Agent 可用范围内');
   if (!Object.hasOwn(commandRegistry, name))
     throw new CommandError('invalid_input', '命令不存在，请运行 nai-studio help');
   const key = /** @type {CommandName} */ (name),
     def = commandRegistry[key];
-  if (def.uiOnly && source !== 'ui')
-    throw new CommandError('forbidden', '这个命令只供软件界面使用');
+  if (def.uiOnly && source !== 'ui') throw new CommandError('forbidden', '此命令仅供软件界面使用');
   if (
     !record(input) ||
     Object.keys(input).some((k) => !Object.hasOwn(def.fields, k)) ||
@@ -1144,11 +1167,14 @@ export function validateCommand(name, input, source) {
     (name === 'generate.status' &&
       input.limit !== undefined &&
       (Number(input.limit) < 1 || Number(input.limit) > 100)) ||
+    (['generate.estimate-op', 'generate.enhance'].includes(name) &&
+      input.steps !== undefined &&
+      !validParameterNumber('steps', input.steps)) ||
     (name === 'library.search' &&
       input.limit !== undefined &&
       (Number(input.limit) < 1 || Number(input.limit) > 1000))
   )
-    throw new CommandError('invalid_input', '输入缺少要修改的内容，或超出允许范围');
+    throw new CommandError('invalid_input', '输入缺少需修改的内容，或超出允许范围');
   if (['generate.inpaint', 'generate.estimate-inpaint'].includes(name)) {
     if (source === 'agent') {
       if (
@@ -1172,7 +1198,7 @@ export function validateCommand(name, input, source) {
       input.maskPath !== undefined ||
       input.useCurrent !== undefined
     )
-      throw new CommandError('invalid_input', '界面重绘需要 imageId、rect 和 mask');
+      throw new CommandError('invalid_input', '界面重绘须提供 imageId、rect 和 mask');
   }
   if (name === 'generate.outpaint' && source === 'ui' && !input.mode)
     throw new CommandError('invalid_input', '请选择扩图模式');

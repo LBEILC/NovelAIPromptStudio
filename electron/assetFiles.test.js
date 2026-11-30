@@ -41,9 +41,9 @@ describe('managed asset file operations', () => {
 
   it('rejects external paths and the asset root itself', () => {
     const root = makeTemporaryDirectory();
-    expect(() => resolveManagedAsset(root, root)).toThrow(/资源路径/);
+    expect(() => resolveManagedAsset(root, root)).toThrow(/文件路径/);
     expect(() => resolveManagedAsset(root, path.join(root, '..', 'external.png'))).toThrow(
-      /资源路径/,
+      /文件路径/,
     );
   });
 

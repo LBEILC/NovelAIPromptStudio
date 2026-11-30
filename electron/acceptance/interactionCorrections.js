@@ -276,7 +276,7 @@ export async function interactionCorrectionChecks(env) {
     await press(h, wb('显示'));
     await h.nativeKey('Escape');
     await toggle(h, '节菜单', wb('更多'), menu);
-    await toggle(h, '块菜单', wb('这一块的操作'), menu);
+    await toggle(h, '块菜单', 'document.querySelector(\'[data-menu-key^="blk-"]\')', menu);
     await toggle(
       h,
       '复制拆分箭头',
@@ -285,7 +285,7 @@ export async function interactionCorrectionChecks(env) {
       'document.querySelector(\'[data-trigger="copy"] button\')',
     );
     await click('添加角色');
-    await toggle(h, '角色操作', wb('这个角色的操作'), menu);
+    await toggle(h, '角色操作', 'document.querySelector(\'[data-menu-key^="char-"]\')', menu);
     await e(
       `${tag}.dispatchEvent(new MouseEvent('click',{bubbles:true,${process.platform === 'darwin' ? 'metaKey' : 'ctrlKey'}:true}))`,
     );

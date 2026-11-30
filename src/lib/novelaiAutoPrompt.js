@@ -318,7 +318,7 @@ function emptyAnalysis(kind, status = 'unknown') {
   return {
     cleanedRaw: '',
     kind,
-    label: kind === 'quality' ? '自动质量词' : 'UC 预设',
+    label: kind === 'quality' ? '质量 Tag' : '负面预设',
     modelLabel: '',
     sourceLabel: '',
     status,

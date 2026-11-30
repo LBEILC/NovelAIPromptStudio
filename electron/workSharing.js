@@ -303,7 +303,7 @@ export function createWorkSharing(connection, versions, atomic) {
         if (!record) throw Error('撤销记录不存在');
         const { payload } = record;
         if (!versions.work(payload.workId) || !versions.list(payload.workId).length)
-          throw Error(`「${payload.workName || payload.workId}」已经不在了`);
+          throw Error(`「${payload.workName || payload.workId}」已不存在`);
         if (
           imageIds(payload).some(
             (id) =>

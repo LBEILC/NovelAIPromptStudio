@@ -142,7 +142,7 @@ export function createUpdateService({
       updaterCheck = false;
     }
     const info = result?.updateInfo;
-    if (!info) throw Error('没有收到有效的更新信息，请稍后再试');
+    if (!info) throw Error('未收到有效的更新信息，请稍后重试');
     const notes = Array.isArray(info.releaseNotes)
       ? info.releaseNotes
           .map((item) => `${item.version || ''}\n${item.note || ''}`.trim())
@@ -169,7 +169,7 @@ export function createUpdateService({
   }
   async function check() {
     if (downloading || getState().phase === 'downloading')
-      return { ok: false, error: '正在下载更新，下载完成后再检查' };
+      return { ok: false, error: '正在下载更新，请在下载完成后再检查' };
     if (checking) return { ok: true, ...getState() };
     checking = true;
     const before = getState();
@@ -240,7 +240,7 @@ export function createUpdateService({
           notify({ mirrorCode: result.failure.mirrorCode });
           throw Error(result.failure.error);
         }
-        if (!result.download) throw Error('Mirror酱 没有返回更新包，请改用 GitHub 下载');
+        if (!result.download) throw Error('Mirror酱 未返回更新包，请改用 GitHub 下载');
         updater.setFeedURL({
           provider: 'custom',
           updateProvider: MirrorChyanProvider,
@@ -262,7 +262,7 @@ export function createUpdateService({
           updaterCheck = false;
         }
         if (!result?.updateInfo || compareVersions(result.updateInfo.version, currentVersion) <= 0)
-          throw Error('没有可下载的新版本');
+          throw Error('暂无可下载的新版本');
         await updater.downloadUpdate();
       });
       return { ok: true };

@@ -213,7 +213,7 @@ export function usePromptDocumentView({
                 ) : (
                   <>
                     <div className="char-empty" data-enter="fade">
-                      <span className="help">这个角色还没有内容，先加一块</span>
+                      <span className="help">该角色暂无内容，请先添加一块</span>
                       <span className="row">
                         <button
                           className="btn sm"
@@ -335,7 +335,7 @@ export function usePromptDocumentView({
           className={`btn quiet sm ${random.edit?.anchor === `[data-trigger="${trigger}"]` ? 'is-hover' : ''}`}
           data-trigger={trigger}
           data-feature="random-block"
-          data-tip="每张图生成前从随机池里抽；插到光标所在的位置，没点过文字框时插在最前面"
+          data-tip="每张图片生成前从随机池中抽取；插入到光标位置，未点击过文本框时插入到最前面"
           onClick={() =>
             random.edit
               ? random.setEdit(null)
@@ -356,7 +356,7 @@ export function usePromptDocumentView({
       <button
         className={`btn quiet sm ${insert?.anchor === `[data-trigger="${trigger}"]` ? 'is-hover' : ''}`}
         data-trigger={trigger}
-        data-tip="插到光标所在的位置；没点过文字框时插在最前面"
+        data-tip="插入到光标位置；未点击过文本框时插入到最前面"
         onClick={() =>
           insert
             ? setInsert(null)
@@ -407,7 +407,7 @@ export function usePromptDocumentView({
         <>
           <div className="sec-h">
             {chars.length ? '基础提示词' : '提示词'}
-            <span className="muted">空一行是新的一块</span>
+            <span className="muted">空行分隔为新的一块</span>
             <span className="acts" style={{ marginLeft: 'auto' }}>
               {textAdds(baseIndex)}
               {secCopy(baseIndex, '基础提示词')}
@@ -480,7 +480,7 @@ export function usePromptDocumentView({
     if (!chosen.length) return [];
     const pol = doc.scopes[chosen[0].section].scope.polarity;
     if (chosen.some((e) => doc.scopes[e.section].scope.polarity !== pol))
-      return [{ label: '正面和负面的 Tag 不能一起移动', disabled: true }];
+      return [{ label: '正面与负面 Tag 不可同时移动', disabled: true }];
     return doc.scopes.flatMap((section, si) =>
       section.scope.polarity !== pol
         ? []

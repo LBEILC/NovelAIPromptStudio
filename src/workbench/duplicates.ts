@@ -38,14 +38,14 @@ export function blockDuplicates(doc: PromptDocument, entries: DocumentTag[]) {
     const label = at?.displayLabel || at?.label;
     const where =
       first.block === e.block
-        ? '这一块前面已经有'
+        ? '本块前面已有'
         : label
           ? `和「${label}」块重复`
           : `和第 ${first.block + 1} 块重复`;
     out.set(e.key, {
       first,
       removable,
-      note: removable ? where : `${where}（权重不同，不会被去掉）`,
+      note: removable ? where : `${where}（权重不同，不会被移除）`,
     });
   }
   return out;

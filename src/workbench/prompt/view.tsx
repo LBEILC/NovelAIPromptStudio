@@ -173,7 +173,7 @@ export function renderPromptView({
               />
               <label
                 className="field sm grow"
-                data-tip={textMode ? '在文本里查找' : '搜索 Tag 或译文'}
+                data-tip={textMode ? '在文本中查找' : '搜索 Tag 或译文'}
               >
                 <Icon name="search-line" />
                 <input
@@ -218,7 +218,7 @@ export function renderPromptView({
                 <button
                   className={`btn quiet sm ${pop === 'set' ? 'is-hover' : ''}`}
                   data-trigger="set"
-                  data-tip="整套提示词：把基础提示词、负面和所有角色一起存下来，以后一键套用"
+                  data-tip="整套提示词：将基础提示词、负面和所有角色一并保存，之后可一键套用"
                   aria-label="整套提示词"
                   onClick={() => setPop(pop === 'set' ? '' : 'set')}
                 >
@@ -375,7 +375,7 @@ export function renderPromptView({
           />
         </div>
         <div className="frow">
-          <span className="label">只看</span>
+          <span className="label">范围</span>
           <Seg
             items={[
               ['all', '全部'],
@@ -383,7 +383,7 @@ export function renderPromptView({
               ['undesired', '负面'],
             ]}
             value={polarity}
-            label="只看"
+            label="范围"
             onChange={setPolarity}
           />
         </div>
@@ -406,7 +406,7 @@ export function renderPromptView({
             />
             {editing.tag.syntax_issue === 'unclosed_weight' && (
               <p className="help warn-note">
-                前一段权重没写结束的 ::。V5 从这里开始新的权重，V4.5 会把前面的数字当成文字
+                前一段权重缺少结束符 ::。V5 从此处开始新的权重，V4.5 会将前面的数字识别为文字
                 <button
                   className="btn quiet sm"
                   onClick={() => {
@@ -415,7 +415,7 @@ export function renderPromptView({
                     closeWeight(e);
                   }}
                 >
-                  补上 ::
+                  补全 ::
                 </button>
               </p>
             )}
@@ -441,16 +441,16 @@ export function renderPromptView({
                   )}
                   {m.nonstandard && (
                     <p className="help warn-note">
-                      官方写法是 <span className="mono">{m.item.tag}</span>
+                      官方写法为 <span className="mono">{m.item.tag}</span>
                       <button
                         className="btn quiet sm"
                         onClick={() => setDraft({ ...draft, tag: m.item.tag })}
                       >
-                        改成官方写法
+                        改为官方写法
                       </button>
                     </p>
                   )}
-                  {!v5 && <p className="help warn-note">当前模型不是 V5，这个词不起控制作用</p>}
+                  {!v5 && <p className="help warn-note">当前模型不是 V5，此控制词不生效</p>}
                 </div>
               );
             })()}
@@ -630,10 +630,10 @@ export function renderPromptView({
               <b>{saveBlock.whole ? '存为整套提示词' : '存为常用块'}</b>
               <span className="help">
                 {saveBlock.whole
-                  ? '基础提示词、负面和所有角色一起存进素材；参数不存，套用时跟着当前这一版'
+                  ? '将基础提示词、负面和所有角色一并保存到素材；不保存参数，套用时沿用当前版本的参数'
                   : doc.scopes[saveBlock.si]?.scope.polarity === 'undesired'
-                    ? '存进素材，以后可以插入任何一张图的负面提示词'
-                    : '存进素材，以后可以插入任何一张图的提示词'}
+                    ? '保存到素材，之后可插入任意图片的负面提示词'
+                    : '保存到素材，之后可插入任意图片的提示词'}
               </span>
             </div>
             <label className="field sm">
@@ -646,8 +646,8 @@ export function renderPromptView({
                   }
                 }}
                 value={saveBlock.name}
-                placeholder={saveBlock.whole ? '整套提示词的名字' : '常用块的名字'}
-                aria-label={saveBlock.whole ? '整套提示词的名字' : '常用块的名字'}
+                placeholder={saveBlock.whole ? '整套提示词名称' : '常用块名称'}
+                aria-label={saveBlock.whole ? '整套提示词名称' : '常用块名称'}
                 onChange={(e) => setSaveBlock({ ...saveBlock, name: e.target.value })}
                 onKeyDown={(e) => {
                   if (!e.nativeEvent.isComposing && e.key === 'Enter') {

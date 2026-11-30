@@ -138,7 +138,7 @@ export function usePromptRendering({
     const t = e.tag;
     const ctl = matchControl(t.tag);
     const clash = ctlClash.get(e.key);
-    const syntax = syntaxNote(t) || (clash ? `${clash.label}写了不止一档，只留一个` : '');
+    const syntax = syntaxNote(t) || (clash ? `${clash.label}填写了多个档位，请仅保留一个` : '');
     const dup = dups.get(e.key);
     // 控制词显示中文名；用户自己改过的译文优先
     const zh =
@@ -173,7 +173,7 @@ export function usePromptRendering({
             : dup
               ? `重复 · ${dup.note}`
               : ctl
-                ? `V5 控制词 · ${ctl.name}${v5 ? '' : ' · 当前模型不是 V5，不起作用'}`
+                ? `V5 控制词 · ${ctl.name}${v5 ? '' : ' · 当前模型不是 V5，不生效'}`
                 : categoryLabel(t.category)
         }
         onClick={(ev) => clickTag(e, ev)}
@@ -320,7 +320,7 @@ export function usePromptRendering({
         {extra}
         {ctlBtn(si)}
         {secCopy(si, c.label)}
-        {acts(() => charMenu(si), '这个角色的操作', `char-${c.id}`)}
+        {acts(() => charMenu(si), '角色操作', `char-${c.id}`)}
       </span>
     </div>
   );
@@ -379,7 +379,7 @@ export function usePromptRendering({
         >
           <div className="blk-h" onKeyDown={blockKeys(si, bi)}>
             <span className="label">随机块</span>
-            {!proposal && acts(() => blockMenu(si, bi), '这一块的操作', `blk-${key}`)}
+            {!proposal && acts(() => blockMenu(si, bi), '块操作', `blk-${key}`)}
           </div>
           {proposal || (
             <RandomBox
@@ -414,7 +414,7 @@ export function usePromptRendering({
               段落{label ? ` · ${label}` : ''}
               {on ? ' · 编辑中' : ''}
             </span>
-            {!proposal && !on && acts(() => blockMenu(si, bi), '这一块的操作', `blk-${key}`)}
+            {!proposal && !on && acts(() => blockMenu(si, bi), '块操作', `blk-${key}`)}
           </div>
           {proposal || (
             <ParagraphEditor
@@ -451,7 +451,7 @@ export function usePromptRendering({
               TAG 块{label ? ` · ${label}` : ''} · {list.length} 个
             </span>
             {!proposal && legend(list)}
-            {!proposal && acts(() => blockMenu(si, bi), '这一块的操作', `blk-${key}`)}
+            {!proposal && acts(() => blockMenu(si, bi), '块操作', `blk-${key}`)}
           </div>
         )}
         {proposal || tagsRow(si, bi, list)}
@@ -613,7 +613,7 @@ export function usePromptRendering({
             {a.status === 'inferred' && (
               <span
                 className="guess"
-                data-tip="原图里没有记录用了哪个预设，这是按负面提示词比对出来的"
+                data-tip="原图中未记录使用的预设，此结果根据负面提示词比对推断"
               >
                 （推断）
               </span>
@@ -663,8 +663,8 @@ export function usePromptRendering({
         aria-expanded={ctlFor === si}
         data-tip={
           v5
-            ? '复杂度、透明背景、年代感这类 V5 专用的控制词，点选加上'
-            : '当前模型不是 V5，这些控制词不起作用'
+            ? '复杂度、透明背景、年代感等 V5 专用控制词，点击即可添加'
+            : '当前模型不是 V5，这些控制词不生效'
         }
         data-trigger={`ctl-${si}`}
         data-feature="controls"

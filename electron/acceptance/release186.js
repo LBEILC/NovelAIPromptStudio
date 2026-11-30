@@ -19,8 +19,8 @@ export async function randomPoolUI({ h }) {
   await h.click('随机池', 'document.querySelector(".matp .side")');
   const before = (await call('material.list')).items.length;
   await h.click('新建随机池');
-  await h.wait('document.activeElement?.matches(".mrow-rename input")');
-  const focused = await h.evaluate('document.activeElement.matches(".mrow-rename input")');
+  await h.wait('document.activeElement?.matches(".mdetail .mrow-rename input")');
+  const focused = await h.evaluate('document.activeElement.matches(".mdetail .mrow-rename input")');
   await h.input('.mrow-rename input', '合成验收池');
   await h.key('Enter');
   await h.wait('!!document.querySelector(".pool-add input")');
@@ -86,17 +86,17 @@ export async function randomBlockUI({ h }) {
   await h.wait('!!document.querySelector(".rnd-box")');
   await h.check(
     '091-05 随机块显示池名、抽取数和条目提示',
-    `(()=>{const e=document.querySelector('.blk.rnd-blk .rnd-box');return !!e&&e.textContent.includes('合成块验收池')&&e.textContent.includes('抽 2 个')&&['alpha','beta','gamma','delta'].every(t=>e.dataset.tip.includes(t))})()`,
+    `(()=>{const e=document.querySelector('.blk.rnd-blk .rnd-box');return !!e&&e.textContent.includes('合成块验收池')&&e.textContent.includes('抽取 2 个')&&['alpha','beta','gamma','delta'].every(t=>e.dataset.tip.includes(t))})()`,
   );
   await h.evaluate('document.querySelector(".rnd-box").click()');
-  await h.click('增加抽几个', 'document.querySelector(".rnd-pop")');
+  await h.click('增加抽取数量', 'document.querySelector(".rnd-pop")');
   await h.click('保存', 'document.querySelector(".rnd-pop")');
   await h.until(async () => (await raw()).includes('*3__'), '随机块抽取数保存');
   await h.check('091-06 随机块浮层保存抽三个', async () => (await raw()) === '__合成块验收池*3__');
   await set('synthetic before\n\n__合成块验收池*2__\n\nsynthetic after');
   await h.wait('!!document.querySelector("[data-trigger=rins-0-0]")');
   await h.evaluate('document.querySelector("[data-trigger=rins-0-0]").click()');
-  await h.wait('document.querySelector(".rnd-pop")?.textContent.includes("加一个随机块")');
+  await h.wait('document.querySelector(".rnd-pop")?.textContent.includes("添加随机块")');
   await h.click('加入', 'document.querySelector(".rnd-pop")');
   await h.until(async () => (await raw()).split('__').length === 5, '插入第二个随机块');
   await h.check('091-07 块间加入随机块保留插入位置', async () =>

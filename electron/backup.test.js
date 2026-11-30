@@ -411,15 +411,27 @@ it('rejects newer formats, corrupt payloads and busy restores without changing c
     await pipeline(zip.outputStream, createWriteStream(future));
     expect(await manager.inspect(future)).toMatchObject({
       compatible: false,
-      reason: expect.stringContaining('更新的版本'),
+      reason: '此备份来自更新的版本（9.0.0），请先更新本软件',
     });
-    await expect(manager.restore(future)).rejects.toThrow('更新的版本');
+    await expect(manager.restore(future)).rejects.toMatchObject({ code: 'incompatible_backup' });
+    const foreign = path.join(root, 'foreign.zip');
+    const foreignZip = new yazl.ZipFile();
+    foreignZip.addBuffer(Buffer.from('example'), 'example.txt');
+    foreignZip.end();
+    await pipeline(foreignZip.outputStream, createWriteStream(foreign));
+    expect(await manager.inspect(foreign)).toMatchObject({
+      compatible: false,
+      reason: '不是本软件的备份文件',
+    });
     const corrupt = path.join(root, 'corrupt.npsbackup');
     await fs.writeFile(corrupt, 'broken');
-    expect((await manager.inspect(corrupt)).compatible).toBe(false);
+    expect(await manager.inspect(corrupt)).toMatchObject({
+      compatible: false,
+      reason: '备份文件已损坏',
+    });
     await expect(manager.restore(corrupt)).rejects.toThrow();
     const busy = createBackupManager({ ...options, busy: () => true });
-    await expect(busy.restore(file)).rejects.toThrow('等生成和导入完成');
+    await expect(busy.restore(file)).rejects.toThrow('等待生成和导入完成');
     expect(database.loadProject(project.id).name).toBe(project.name);
   }));
 
@@ -431,5 +443,5 @@ it('cancels exports with no leftover output or staging files and checks availabl
     expect((await fs.readdir(root)).some((name) => name.startsWith('test.npsbackup'))).toBe(false);
     expect((await fs.readdir(data)).some((name) => name.startsWith('backup-stage-'))).toBe(false);
     const full = createBackupManager({ ...options, freeBytes: async () => 0 });
-    await expect(full.export(file, false)).rejects.toThrow('磁盘空间不够');
+    await expect(full.export(file, false)).rejects.toThrow('磁盘空间不足');
   }));

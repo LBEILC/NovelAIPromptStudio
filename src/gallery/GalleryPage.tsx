@@ -356,11 +356,11 @@ export default function GalleryPage(
     !p.activeCollection;
   const emptyTitle =
     searching || filtering
-      ? '没有符合条件的图片'
+      ? '未找到符合条件的图片'
       : trash
         ? '回收站为空'
         : p.activeCollection?.kind === 'smart'
-          ? '没有符合规则的图片'
+          ? '暂无符合规则的图片'
           : p.activeCollection
             ? '收藏集为空'
             : '暂无图片';

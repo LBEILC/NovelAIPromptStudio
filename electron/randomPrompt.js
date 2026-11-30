@@ -32,7 +32,7 @@ export function drawRandomText(source, pools, scope, rng = random) {
       if (index < 0) index = available.length - 1;
       const entry = available[index];
       // TODO(design): 池条目中的随机记号暂不递归展开，待明确嵌套规则。
-      if (randomMarkers(entry.text).length) throw new Error('随机池条目不能嵌套随机块');
+      if (randomMarkers(entry.text).length) throw new Error('随机池条目不可嵌套随机块');
       if (!options.repeat) available.splice(index, 1);
       const weights = [];
       const rendered = options.weight

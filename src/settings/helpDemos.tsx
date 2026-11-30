@@ -137,9 +137,9 @@ const SCENES: Record<DemoId, () => ReactNode> = {
           <Kbd keys="Space" /> 保留
         </span>
         <span className="hd-press hd-p-drop">
-          <Kbd keys="X" /> 不要
+          <Kbd keys="X" /> 舍弃
         </span>
-        <span className="btn sm hd-bin">不要的 2 张移入回收站</span>
+        <span className="btn sm hd-bin">将舍弃的 2 张移入回收站</span>
       </div>
     </div>
   ),

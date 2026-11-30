@@ -84,7 +84,7 @@ export function MaterialContent({ m, max = 24 }: { m: Material; max?: number }) 
               </span>
             ))}
             {b.tags.length > max && (
-              <span className="tag ghost">还有 {b.tags.length - max} 个</span>
+              <span className="tag ghost">另有 {b.tags.length - max} 个</span>
             )}
           </div>
         ) : (
@@ -254,7 +254,7 @@ export function InsertPop({
                     <span className="muted">{typeOf(m)}</span>
                   </span>
                   <span className="sp" />
-                  <span className="muted mono">用过 {m.uses} 次</span>
+                  <span className="muted mono">使用 {m.uses} 次</span>
                 </div>
                 <div className="ir-b">
                   <span
@@ -288,14 +288,14 @@ export function InsertPop({
           ) : (
             <p className="help ins-empty">
               {q.trim()
-                ? `没有找到匹配的${noun}`
+                ? `未找到匹配的${noun}`
                 : kind === 'set'
-                  ? '暂无整套提示词。点下面的“存为整套提示词”，把现在的基础提示词、负面和所有角色一起存下来。'
+                  ? '暂无整套提示词。点击下方「存为整套提示词」，即可将当前的基础提示词、负面和所有角色一并保存'
                   : kind === 'character'
-                    ? '暂无保存的角色。在角色的“更多”菜单里选“存为角色”即可添加。'
+                    ? '暂无已保存的角色。在角色的「更多」菜单中选择「存为角色」即可添加'
                     : negative
-                      ? '暂无负面常用块。在负面提示词的“更多”菜单里选“存为常用块”即可添加。'
-                      : '暂无常用块。在块的菜单里选"存为常用块"即可添加。'}
+                      ? '暂无负面常用块。在负面提示词的「更多」菜单中选择「存为常用块」即可添加'
+                      : '暂无常用块。在块的菜单中选择「存为常用块」即可添加'}
             </p>
           )}
         </div>
@@ -352,7 +352,7 @@ export function InsertPop({
               <div className="vp-h">
                 <b>{peeked.name}</b>
                 <span className="help">
-                  {typeOf(peeked)} · 用过 {peeked.uses} 次
+                  {typeOf(peeked)} · 使用 {peeked.uses} 次
                 </span>
               </div>
               <div className="ins-peek-b">

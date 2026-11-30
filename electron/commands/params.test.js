@@ -9,6 +9,7 @@ import { openDatabase } from '../database.js';
 import { openPreferences } from '../preferences.js';
 import { readWorkbenchImage } from '../workbench.js';
 import { startFakeNovelAI } from '../fixtures/novelAIService.js';
+import { createEmbeddedVibeDocument } from '../vibes.js';
 import { createPromptStructure } from '../../src/lib/promptStructure.js';
 
 it('edits parameters and references through Agent commands, with revision, undo, model constraints and durable cache', async () => {
@@ -185,8 +186,8 @@ it('edits parameters and references through Agent commands, with revision, undo,
       noise: 'karras',
     });
     expect(downgraded.notes).toEqual([
-      '质量 Tag 改成了 Standard（V4 Full 没有 Light）',
-      '负面预设改成了 Heavy（V4 Full 没有 Furry Focus）',
+      '质量 Tag 已改为 Standard（V4 Full 不支持 Light）',
+      '负面预设已改为 Heavy（V4 Full 不支持 Furry Focus）',
     ]);
     await call('params.set', { tabId, patch: { model: 'nai-diffusion-5-full' } });
     for (let i = 0; i < 7; i++) await call('character.add', { tabId });
@@ -238,6 +239,20 @@ it('edits parameters and references through Agent commands, with revision, undo,
       libraryId: library[0].id,
       encode: null,
     });
+    const extra = createEmbeddedVibeDocument({
+      encoding: Buffer.alloc(128, 47).toString('base64'),
+      model: 'nai-diffusion-4-5-full',
+    });
+    const single = path.join(directory, 'synthetic-encoded.naiv4vibe');
+    await fs.writeFile(single, JSON.stringify(extra));
+    await call('vibe.import', { paths: [single] }, 'ui');
+    const selected = await call('reference.add-vibe', { tabId, libraryId: extra.id });
+    await call('vibe.delete', { id: extra.id }, 'ui');
+    expect((await call('vibe.library')).items).toEqual(library);
+    expect((await call('workbench.get', { tabId })).tab.project.references.vibes).toEqual(
+      selected.tab.project.references.vibes,
+    );
+    expect((await call('generate.estimate', { tabId, count: 1 })).parts.encode).toBe(0);
     const dropped = await call('params.set', {
       tabId,
       patch: { model: 'nai-diffusion-5-full' },
@@ -247,10 +262,10 @@ it('edits parameters and references through Agent commands, with revision, undo,
     await call('params.set', { tabId, patch: { effort: 'Medium' } });
     const precise = await call('reference.add-precise', { tabId, path: file });
     const ref = precise.tab.project.references.precise[0];
-    expect(precise.notes).toEqual(['精确参考需要 High，Effort 已改成 High']);
+    expect(precise.notes).toEqual(['精确参考须使用 High，Effort 已改为 High']);
     expect(precise.tab.project.params.effort).toBe('High');
     await expect(call('params.set', { tabId, patch: { effort: 'Medium' } })).rejects.toThrow(
-      '有精确参考时只能用 High',
+      '使用精确参考时仅支持 High',
     );
     expect(
       (await call('reference.set', { tabId, id: ref.id, type: 'costume', strength: 4.2 })).tab
@@ -258,7 +273,7 @@ it('edits parameters and references through Agent commands, with revision, undo,
     ).toMatchObject({ type: 'costume', strength: 4.2 });
     await call('reference.set', { tabId, id: ref.id, strength: 2.5 });
     const clamped = await call('params.set', { tabId, patch: { model: 'nai-diffusion-4-5-full' } });
-    expect(clamped.notes).toContain('1 个精确参考的强度超过 1，已改成 1');
+    expect(clamped.notes).toContain('1 个精确参考的强度超过 1，已改为 1');
     expect(clamped.tab.project.references.precise[0]).toMatchObject({
       type: 'costume',
       strength: 1,
@@ -284,7 +299,7 @@ it('edits parameters and references through Agent commands, with revision, undo,
       ).tab.project.references.precise,
     ).toEqual([]);
     await expect(call('reference.add-precise', { tabId, path: file })).rejects.toThrow(
-      '这个模型不支持添加参考图',
+      '此模型不支持添加参考图',
     );
     for (const model of ['nai-diffusion-4-5-full', 'nai-diffusion-5-curated']) {
       await call('params.set', { tabId, patch: { model } });

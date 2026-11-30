@@ -41,9 +41,9 @@ export function ControlPanel({
     >
       <div className="vp-h">
         <b>V5 控制词</b>
-        <span className="help">点一下加到这一节末尾，再点一下去掉</span>
+        <span className="help">点击添加到本节末尾，再次点击移除</span>
       </div>
-      {!v5 && <p className="help warn-note">当前模型不是 V5，这些词不起控制作用</p>}
+      {!v5 && <p className="help warn-note">当前模型不是 V5，这些控制词不生效</p>}
       {CONTROL_GROUPS.map((g) => (
         <div className="frow" key={g.id}>
           <span className="label">{g.label}</span>

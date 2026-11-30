@@ -10,10 +10,10 @@ export function textErrors(text) {
     else if (ch === '}' || ch === ']') {
       const top = stack[stack.length - 1];
       if (top && top[0] === pair[ch]) stack.pop();
-      else errs.push({ at: i, msg: `第 ${line(i)} 行：${ch} 没有配对` });
+      else errs.push({ at: i, msg: `第 ${line(i)} 行：${ch} 未配对` });
     }
   }
-  for (const [ch, i] of stack) errs.push({ at: i, msg: `第 ${line(i)} 行：${ch} 没有配对` });
+  for (const [ch, i] of stack) errs.push({ at: i, msg: `第 ${line(i)} 行：${ch} 未配对` });
   // 权重组可以跨好几个 Tag（"5::a, b, c::"）：从左往右找，"数字::"开一组，下一个"::"关上；
   // 开了没关是"少一个 ::"，不在任何一组里的"::"是"多余的 ::"
   for (let i = text.indexOf('::'); i !== -1; ) {
@@ -21,7 +21,7 @@ export function textErrors(text) {
     if (num) {
       const close = text.indexOf('::', i + 2);
       if (close === -1) {
-        errs.push({ at: num.index, msg: `第 ${line(num.index)} 行：少一个 ::` });
+        errs.push({ at: num.index, msg: `第 ${line(num.index)} 行：缺少 ::` });
         break;
       }
       i = text.indexOf('::', close + 2);

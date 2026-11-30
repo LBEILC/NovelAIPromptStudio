@@ -79,7 +79,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
         'document.querySelector(".blk[data-block] .blk-h > .label")?.textContent.startsWith("段落")',
       )
     )
-      await menu('这一块的操作', '转为 Tag 块', 'document.querySelector(".blk[data-block]")');
+      await menu('块操作', '转为 Tag 块', 'document.querySelector(".blk[data-block]")');
   };
   const checkCopy = async (label, predicate) => {
     await h.until(predicate, label);
@@ -157,7 +157,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     `document.querySelector('.sec-h').textContent.includes('提示词') && ['编辑方式','搜索 Tag 或译文','显示','翻译','其他复制方式'].every(label=>document.querySelector('.prompt-in [aria-label="'+label+'"]'))`,
   );
   await shot('copy-header');
-  await click('这一块的操作', 'document.querySelector(".blk[data-block]")');
+  await click('块操作', 'document.querySelector(".blk[data-block]")');
   await check(
     'Tag 块菜单包含常用块保存与原有编辑动作',
     `(()=>{const m=document.querySelector('.menu:not(.leaving)');return ['转为段落','翻译并分类','复制','存为常用块…','上移','下移','删除'].every(label=>[...m.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.trim().startsWith(label)))})()`,
@@ -201,7 +201,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await click('显示');
   await shot('view');
-  await h.select('只看', '负面');
+  await h.select('范围', '负面');
   await key('Escape');
   await click('复制负面 · 2');
   await checkCopy(
@@ -213,7 +213,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   await shot('negsel');
   await input('.col.prompt input[aria-label="搜索 Tag 或译文"]', '');
   await click('显示');
-  await h.select('只看', '全部');
+  await h.select('范围', '全部');
   await key('Escape');
   await key('k', modifier);
   await check(
@@ -225,12 +225,12 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   await input('.col.prompt [aria-label="搜索 Tag 或译文"]', 'blue');
   await check(
     '搜索后的复制仅包含匹配 Tag',
-    `document.querySelector('[data-act=copy]').textContent.includes('复制可见的') && [...document.querySelectorAll('[data-tag-key]:not(.dim)')].every(n=>n.textContent.toLowerCase().includes('blue'))`,
+    `document.querySelector('[data-act=copy]').textContent.includes('复制可见项') && [...document.querySelectorAll('[data-tag-key]:not(.dim)')].every(n=>n.textContent.toLowerCase().includes('blue'))`,
   );
   await shot('filter');
   await input('.col.prompt input[aria-label="搜索 Tag 或译文"]', '');
   await click('显示');
-  await h.select('只看', '全部');
+  await h.select('范围', '全部');
   await key('Escape');
   await click('显示');
   for (const language of ['译文', '对照', '原文']) {
@@ -249,7 +249,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await click('显示');
   await h.select('排列', '按块');
-  await h.select('只看', '正面');
+  await h.select('范围', '正面');
   await key('Escape');
   await check(
     '只看正面隐藏排除节',
@@ -257,21 +257,21 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await input('.col.prompt input[aria-label="搜索 Tag 或译文"]', '');
   await click('显示');
-  await h.select('只看', '全部');
+  await h.select('范围', '全部');
   await key('Escape');
-  await menu('这一块的操作', '复制', 'document.querySelector(".blk[data-block]")');
+  await menu('块操作', '复制', 'document.querySelector(".blk[data-block]")');
   await checkCopy(
     '块菜单复制原文保留权重语法',
     () => clipboard.readText() === workbenchRaw.split('\n\n')[0],
   );
-  await menu('这一块的操作', '下移', 'document.querySelector(".blk[data-block]")');
+  await menu('块操作', '下移', 'document.querySelector(".blk[data-block]")');
   await check(
     '块菜单下移保持每块原文',
     `${raw}===${JSON.stringify([workbenchRaw.split('\n\n')[1], workbenchRaw.split('\n\n')[0], workbenchRaw.split('\n\n')[2]].join('\n\n'))}`,
   );
-  await menu('这一块的操作', '上移', 'document.querySelectorAll(".blk[data-block]")[1]');
+  await menu('块操作', '上移', 'document.querySelectorAll(".blk[data-block]")[1]');
   await check('块菜单上移恢复逐字原文', `${raw}===${JSON.stringify(workbenchRaw)}`);
-  await menu('这一块的操作', '删除', 'document.querySelectorAll(".blk[data-block]")[2]');
+  await menu('块操作', '删除', 'document.querySelectorAll(".blk[data-block]")[2]');
   await check(
     '块菜单只删除目标块',
     `${raw}.includes(${JSON.stringify(workbenchRaw.split('\n\n')[1])}) && !${raw}.includes('glass window')`,
@@ -302,7 +302,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await shot('unsaved');
   await reset();
-  await click('这一块的操作', 'document.querySelector(".blk[data-block]")');
+  await click('块操作', 'document.querySelector(".blk[data-block]")');
   await shot('block');
   await click('转为段落');
   await check(
@@ -315,9 +315,8 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     '重新加载从持久化草稿恢复手动块类型',
     `document.querySelector('.blk[data-block] .blk-h').textContent.includes('段落')`,
   );
-  await menu('这一块的操作', '转为 Tag 块', 'document.querySelector(".blk[data-block]")');
-  const blockButton = (index) =>
-    `document.querySelector('.blk[data-block="0:${index}"] .blk-h [aria-label="这一块的操作"]')`;
+  await menu('块操作', '转为 Tag 块', 'document.querySelector(".blk[data-block]")');
+  const blockButton = (index) => `document.querySelector('[data-menu-key="blk-0:${index}"]')`;
   const swapped = [
     workbenchRaw.split('\n\n')[1],
     workbenchRaw.split('\n\n')[0],
@@ -396,7 +395,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     () => clipboard.readText().includes('blue hair') && !clipboard.readText().includes('lowres'),
   );
   await click('其他复制方式');
-  await click('复制其中的负面 · 1');
+  await click('仅复制负面 · 1');
   await checkCopy('混选菜单单独复制其中的负面 Tag', () => clipboard.readText() === 'lowres');
   await click('取消', 'document.querySelector(".col.prompt .selbar")');
   const marquee = await e(
@@ -457,7 +456,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   await wait('!!document.querySelector("[aria-label=英文段落]")');
   await check(
     '未配置服务时两个 AI 按钮不可用',
-    '[...document.querySelectorAll(".editor button")].filter(b=>b.textContent.includes("翻译成中文")||b.textContent.includes("根据中文改写英文")).every(b=>b.disabled||b.classList.contains("is-off"))',
+    '[...document.querySelectorAll(".editor button")].filter(b=>b.textContent.includes("翻译为中文")||b.textContent.includes("根据中文改写英文")).every(b=>b.disabled||b.classList.contains("is-off"))',
   );
   await input('[aria-label="中文段落"]', '合成验收译文');
   await shot('prose');
@@ -469,7 +468,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   const prior = preferences.credentials();
   preferences.saveAISettings({ baseUrl: mode.baseUrl, model: 'acceptance-model' });
   await click(
-    '这一块的操作',
+    '块操作',
     'document.querySelector("[aria-label=编辑段落]").closest(".blk[data-block]")',
   );
   await check(
@@ -488,9 +487,9 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   await click('完成', 'document.querySelector(".editor")');
   await e('document.querySelector("[aria-label=编辑段落]").click()');
   await wait(
-    '[...document.querySelectorAll(".editor button")].some(b=>b.textContent.includes("翻译成中文")&&!b.disabled)',
+    '[...document.querySelectorAll(".editor button")].some(b=>b.textContent.includes("翻译为中文")&&!b.disabled)',
   );
-  await click('翻译成中文');
+  await click('翻译为中文');
   await wait('document.querySelector("[aria-label=中文段落]").value==="OK"');
   await check(
     '段落翻译使用验收假服务并更新中文',
@@ -509,7 +508,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await fetch(mode.baseUrl.replace('/v1', '/control/fail'));
   await input('[aria-label="英文段落"]', 'Synthetic draft survives failure.');
-  await click('翻译成中文');
+  await click('翻译为中文');
   await wait('!!document.querySelector(".editor .banner")');
   await check(
     'AI 失败保留已输入文本',
@@ -518,7 +517,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     'once',
   );
   await fetch(mode.baseUrl.replace('/v1', '/control/timeout'));
-  await click('翻译成中文');
+  await click('翻译为中文');
   await wait('!!document.querySelector(".editor .loading")');
   await click('取消', 'document.querySelector(".editor")');
   await check(
@@ -559,14 +558,14 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     '多选移动到空角色节保留原 Tag 权重',
     `(${draft}).prompt_structure.characters[0].prompt_tags.some(t=>t.tag==='blue hair'&&t.weight===1.25)`,
   );
-  await menu('这个角色的操作', '重命名', 'document.querySelector(".char-h")');
+  await menu('角色操作', '重命名', 'document.querySelector(".char-h")');
   await input('[aria-label="角色名称"]', '合成角色');
   await key('Enter', {}, 'document.activeElement');
   await check(
     '角色重命名同步正面和排除节',
     'document.body.innerText.includes("合成角色 的负面提示词")',
   );
-  await menu('这个角色的操作', '删除角色', 'document.querySelector(".char-h")');
+  await menu('角色操作', '删除角色', 'document.querySelector(".char-h")');
   await check(
     '删除角色直接移除其两节',
     'document.querySelectorAll(".char-sec:not(.leaving)").length===0',
@@ -673,16 +672,16 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     'document.querySelector(".tabs").scrollWidth>document.querySelector(".tabs").clientWidth',
   );
   for (const [position, left, right, label] of [
-    [0, false, true, '097-9 标签栏左端禁用向前翻且点击不滚动'],
-    [1, true, false, '097-10 标签栏右端禁用向后翻'],
+    [0, false, true, '097-9 标签栏左端禁用向前滚动且点击不滚动'],
+    [1, true, false, '097-10 标签栏右端禁用向后滚动'],
     [0.5, true, true, '097-11 标签栏中间允许双向翻页'],
   ]) {
     await e(
       `(()=>{const n=document.querySelector('.tabs');n.scrollLeft=(n.scrollWidth-n.clientWidth)*${position};n.dispatchEvent(new Event('scroll'))})()`,
     );
-    const state = `(()=>{const n=document.querySelector('.tabs'),l=document.querySelector('[aria-label="向前翻"]'),r=document.querySelector('[aria-label="向后翻"]');return !!l && !!r && n.classList.contains('more-l')===${left} && n.classList.contains('more-r')===${right} && ${left ? "!l.hasAttribute('aria-disabled')" : "l.getAttribute('aria-disabled')==='true'"} && ${right ? "!r.hasAttribute('aria-disabled')" : "r.getAttribute('aria-disabled')==='true'"}})()`;
+    const state = `(()=>{const n=document.querySelector('.tabs'),l=document.querySelector('[aria-label="向前滚动"]'),r=document.querySelector('[aria-label="向后滚动"]');return !!l && !!r && n.classList.contains('more-l')===${left} && n.classList.contains('more-r')===${right} && ${left ? "!l.hasAttribute('aria-disabled')" : "l.getAttribute('aria-disabled')==='true'"} && ${right ? "!r.hasAttribute('aria-disabled')" : "r.getAttribute('aria-disabled')==='true'"}})()`;
     await wait(state);
-    if (position === 0) await e("document.querySelector('[aria-label=向前翻]').click()");
+    if (position === 0) await e("document.querySelector('[aria-label=向前滚动]').click()");
     await check(
       label,
       `${state} && ${position === 0 ? "document.querySelector('.tabs').scrollLeft===0" : 'true'}`,
@@ -783,11 +782,11 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     throw Error('缺失图片检查仅限临时目录');
   await fs.rename(missingPath, missingPath + '.moved');
   await h.reload();
-  await wait('document.body.innerText.includes("这张图片已被移动或删除")');
+  await wait('document.body.innerText.includes("此图片已被移动或删除")');
   await shot('missing');
   await check(
     '文件缺失时提示词仍然可编辑和复制',
-    '!!document.querySelector(".blk[data-block]") && document.body.innerText.includes("这张图片已被移动或删除")',
+    '!!document.querySelector(".blk[data-block]") && document.body.innerText.includes("此图片已被移动或删除")',
   );
   await click(
     '按文本编辑（Ctrl E 切换）',

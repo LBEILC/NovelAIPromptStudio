@@ -37,15 +37,15 @@ export async function buildProjectRequest(
   const precise = refs.precise.filter(
     (r) => r.thumbnail && (caps.precise?.outfit || r.type !== 'costume'),
   );
-  if (medium && precise.length) throw new Error('有精确参考时只能用 High');
-  if (refs.vibes.length && precise.length) throw new Error('Vibe 与精确参考不能同时使用');
+  if (medium && precise.length) throw new Error('使用精确参考时仅支持 High');
+  if (refs.vibes.length && precise.length) throw new Error('Vibe 与精确参考不可同时使用');
   if (refs.vibes.length > 16 || precise.length > 16) throw new Error('参考图超过上限');
   if (
     // V4 can replay embedded Vibe encodings even though adding new Vibes is disabled.
     (refs.vibes.length && settings.model.startsWith('nai-diffusion-5-')) ||
     (refs.precise.some((r) => r.thumbnail) && !caps.precise)
   )
-    throw new Error('这个模型不支持参考图');
+    throw new Error('此模型不支持参考图');
   if ((p.prompt_structure?.characters.length || 0) > MODEL_CAPS[settings.model].maxCharacters)
     throw new Error('角色数量超过模型上限');
   const raw = rawParameters(p);
@@ -128,7 +128,7 @@ export async function buildProjectRequest(
     };
   }
   if (refs.base) {
-    if (!MODEL_CAPS[settings.model].img2img) throw new Error('这个模型不能用底图');
+    if (!MODEL_CAPS[settings.model].img2img) throw new Error('此模型不支持底图');
     edits.action = 'img2img';
     edits.image = await prepareBaseImage(refs.base.path, edits.width, edits.height, model);
     edits.strength = refs.base.strength;

@@ -28,13 +28,15 @@ export function outpaintCanvas(source: Size, edges: OutpaintEdges): Size {
     ) ||
     !EDGE_ORDER.some((edge) => edges[edge] > 0)
   )
-    throw Object.assign(new Error('扩图边距必须是非负的 64 倍数，且至少扩一条边'), {
+    throw Object.assign(new Error('扩图边距须为 64 的非负倍数，且至少扩展一条边'), {
       code: 'invalid_input',
     });
   const width = source.width + edges.left + edges.right;
   const height = source.height + edges.top + edges.bottom;
   if (width > Math.min(4096, source.width * 2) || height > Math.min(4096, source.height * 2))
-    throw Object.assign(new Error('扩图宽高不能超过原图两倍或 4096'), { code: 'invalid_input' });
+    throw Object.assign(new Error('扩图后的宽高不可超过原图的 2 倍或 4096'), {
+      code: 'invalid_input',
+    });
   return { width, height };
 }
 export function outpaintBlocks(source: Size, edges: OutpaintEdges) {

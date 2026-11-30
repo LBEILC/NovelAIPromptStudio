@@ -28,7 +28,7 @@ export const randomMarkerPattern = () => /__[^\r\n]*?(?:__(?!_)|(?=\r?$))/gm;
 export const randomMarkers = (text: string) => [...text.matchAll(randomMarkerPattern())];
 export function validatePoolName(name: string) {
   if (!name.trim() || /[_*~\r\n]/.test(name))
-    throw new Error('随机池名称不能为空或包含 _ * ~ 换行');
+    throw new Error('随机池名称不可为空，且不可包含 _ * ~ 或换行');
   return name.trim();
 }
 export function parseRandomMarker(source: string): RandomOptions {
@@ -39,7 +39,7 @@ export function parseRandomMarker(source: string): RandomOptions {
   if (!m) throw new Error('随机块格式不正确');
   const pool = validatePoolName(m[1]);
   const count = Number(m[2] || 1);
-  if (count < 1 || count > 16) throw new Error('随机块抽取数量必须为 1～16');
+  if (count < 1 || count > 16) throw new Error('随机块抽取数量须为 1～16');
   const weight = m[4]
     ? { min: Number(m[4]), max: Number(m[5]), step: Number(m[6] || 0.05) }
     : undefined;
@@ -66,12 +66,12 @@ export function randomSyntaxNote(
   negative = false,
 ) {
   try {
-    if (negative) throw new Error('负面提示词不能使用随机块');
+    if (negative) throw new Error('负面提示词不支持随机块');
     const options = parseRandomMarker(source);
     if (pools) {
       const pool = pools.find((p) => p.name === options.pool);
       if (!pool) throw new Error(`找不到随机池「${options.pool}」`);
-      if (!pool.entries?.length) throw new Error(`随机池「${options.pool}」没有条目`);
+      if (!pool.entries?.length) throw new Error(`随机池「${options.pool}」暂无条目`);
       if (!options.repeat && options.count > pool.entries.length)
         throw new Error('抽取数量超过随机池条目数');
     }

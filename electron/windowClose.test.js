@@ -114,8 +114,8 @@ describe('save failure decisions', () => {
     expect(options.quit).toHaveBeenCalledOnce();
     expect(dialog).toHaveBeenCalledExactlyOnceWith({
       type: 'warning',
-      title: '没能保存工作台',
-      message: '最后的修改没能保存：disk full',
+      title: '工作台保存失败',
+      message: '最近的修改未能保存：disk full',
       buttons: ['仍然退出', '取消'],
       defaultId: 1,
       cancelId: 1,

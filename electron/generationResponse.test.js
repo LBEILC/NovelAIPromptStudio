@@ -101,12 +101,12 @@ describe('generation response content detection', () => {
     const message = 'unsupported NovelAI model';
     await expect(
       client(JSON.stringify({ message }), 'application/json', 'relay', 400).generate(request()),
-    ).rejects.toThrow('中转站拒绝了这次请求：unsupported NovelAI model');
+    ).rejects.toThrow('中转站拒绝了此次请求：unsupported NovelAI model');
     await expect(
       client(
         frame({ event_type: 'error', status: 400, message: message + ' synthetic-key' }),
       ).generate(request()),
-    ).rejects.toThrow('中转站拒绝了这次请求：unsupported NovelAI model [redacted]');
+    ).rejects.toThrow('中转站拒绝了此次请求：unsupported NovelAI model [redacted]');
   });
   it.each([
     Buffer.from('0640000180', 'hex'),
@@ -119,7 +119,9 @@ describe('generation response content detection', () => {
     await expect(client(body).generate(request())).rejects.toThrow('无法读取生成结果');
   });
   it('requires a final image', async () => {
-    await expect(client(intermediate).generate(request())).rejects.toThrow('生成结果没有 PNG');
+    await expect(client(intermediate).generate(request())).rejects.toThrow(
+      '生成结果中没有 PNG 图片',
+    );
   });
   it.each(['relay', 'official'])(
     'diagnoses unknown %s content without secrets or changed metadata',
@@ -131,7 +133,7 @@ describe('generation response content detection', () => {
       expect(error.constructor).toBe(Error);
       expect(Object.keys(error)).toEqual([]);
       expect(error.message).toBe(
-        `${connection === 'relay' ? '中转站' : 'NovelAI'}返回的内容无法识别（HTTP 200，没有 content-type，开头 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f）`,
+        `${connection === 'relay' ? '中转站' : 'NovelAI'}返回的内容无法识别（HTTP 200，未知类型，开头 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f）`,
       );
       expect(error.message).not.toContain('synthetic-key');
     },

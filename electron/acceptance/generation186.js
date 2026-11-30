@@ -23,7 +23,7 @@ export async function generation186Checks({ h, generationService }) {
   await h.wait(`document.querySelectorAll('${thumbs} span:has(img)').length===3`);
   const recorded = tree.length === 1 && version.images.length === 3;
   await contextMenu(h, `${thumbs} span:has(img)`);
-  await h.click('用这张抽到的内容', menuRoot);
+  await h.click('使用此图的抽取结果', menuRoot);
   const raw = async () =>
     (await call('workbench.get', { tabId: tab.id })).tab.project.metadata.prompt_raw;
   await h.until(async () => !(await raw()).includes('__'), '使用本张随机结果');

@@ -605,14 +605,14 @@ function Editor(
     : error
       ? error
       : !rect
-        ? '涂上要重画的地方，或者先用"框"拖出范围'
+        ? '请涂抹需要重绘的区域，或先用「框」拖出范围'
         : !info.any
-          ? '先涂上要重画的地方'
+          ? '请先涂抹需要重绘的区域'
           : '';
   const warn = [
-    info.edge && '涂到了框的边上，贴回时可能有接缝',
-    info.outside && '框外涂的地方不会重画',
-    big && !fullSize && '框比免费尺寸大，会缩小重绘，损失一些细节',
+    info.edge && '涂抹触及框的边缘，贴回时可能出现接缝',
+    info.outside && '框外的涂抹不会重绘',
+    big && !fullSize && '框超出免费尺寸，将缩小后重绘，细节会有损失',
     est?.ignored?.length && `局部重绘不使用${est.ignored.map((x) => IGNORED[x] || x).join('、')}`,
   ].filter(Boolean) as string[];
   const can = !!rect && info.any && !!est && !est.unavailable && !busy;
@@ -639,9 +639,9 @@ function Editor(
           value={tool}
           onChange={setTool}
           items={[
-            ['brush', <Icon name="brush-line" />, '笔刷：涂上要重画的地方'],
+            ['brush', <Icon name="brush-line" />, '笔刷：涂抹需要重绘的区域'],
             ['erase', <Icon name="eraser-line" />, '橡皮'],
-            ['box', <Icon name="crop-line" />, '框：拖出送去重绘的范围'],
+            ['box', <Icon name="crop-line" />, '框：拖出需要重绘的范围'],
           ]}
         />
         {/* 一直占着位置，选"框"时不可用，换工具时后面的按钮不挪 */}
@@ -673,7 +673,7 @@ function Editor(
         {manual && (
           <button
             className="btn quiet sm"
-            data-tip="框跟着涂抹自动走"
+            data-tip="框随涂抹自动调整"
             onClick={() => {
               setManual(false);
               const b = bounds(mask.current!);
@@ -685,10 +685,12 @@ function Editor(
         )}
         <button className="btn quiet sm" onClick={clear}>
           <Icon name="delete-back-2-line" />
-          清除涂抹
+          清空涂抹
         </button>
         <span className="sp" />
-        <span className="help">用右边的提示词重绘 · 滚轮缩放 · 按住空格拖动 · [ ] 调笔刷大小</span>
+        <span className="help">
+          使用右侧提示词重绘 · 滚轮缩放 · 按住空格拖动 · [ ] 调整笔刷大小
+        </span>
       </div>
       <div
         ref={box}
@@ -779,7 +781,7 @@ function Editor(
         </span>
         <span className="sp" />
         {big && (
-          <span className="ip-full" data-tip="不缩小，按框本身的大小重绘，会收费">
+          <span className="ip-full" data-tip="不缩小，按框的实际尺寸重绘，将收费">
             <Switch on={fullSize} onChange={setFullSize} label="按原尺寸" />
             按原尺寸
           </span>
@@ -805,7 +807,7 @@ function Editor(
             ? { onClick: () => void go() }
             : {
                 'aria-disabled': true,
-                'data-tip': note || '现在不能重绘',
+                'data-tip': note || '当前无法重绘',
                 onClick: () => {},
               })}
         >

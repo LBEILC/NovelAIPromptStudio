@@ -64,7 +64,7 @@ export async function currentMaskInput(input, state, sourcePath) {
   const rect = input.rect ?? state.rect;
   validateRect(rect, image);
   const { maskBounds, maskRatio } = await croppedMaskInfo(state.mask, state.rect);
-  if (!maskBounds) invalid('先涂上要重画的地方');
+  if (!maskBounds) invalid('请先涂抹需要重绘的区域');
   if (
     rect.x > maskBounds.x ||
     rect.y > maskBounds.y ||

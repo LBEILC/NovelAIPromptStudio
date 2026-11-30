@@ -508,7 +508,7 @@ export function GenerationStatus({
               </>
             )}
             {job.hasRandomBlocks ? ' · 随机块' : ''}
-            {job.stop ? ' · 完成当前这张后停止' : ''}
+            {job.stop ? ' · 完成当前图片后停止' : ''}
           </small>
         </div>
         <div className="q-side" onClick={(e) => e.stopPropagation()}>
@@ -516,7 +516,7 @@ export function GenerationStatus({
             <button
               className="btn quiet sm icon"
               aria-label="跳过此项"
-              data-tip="完成当前这张后停止，其余不再发送，继续下一项"
+              data-tip="完成当前图片后停止，其余不再发送，继续下一项"
               onClick={() => run(invokeUI('generate.skip', { id: job.id }))}
             >
               <Icon name="skip-forward-line" />
@@ -787,7 +787,7 @@ export function GenerationStatus({
           <div className="q-paused">
             <Icon name="pause-circle-line" />
             {running
-              ? '队列已暂停：完成当前这张后停止，后续任务暂不发送'
+              ? '队列已暂停：完成当前图片后停止，后续任务暂不发送'
               : queued.length
                 ? `队列已暂停，${queued.length} 个任务等待中。可继续在工作台点击「加入队列」，排好后点击「继续」`
                 : '队列已暂停：在工作台点击「加入队列」仅排队不发送，排好后点击「继续」一起生成'}
@@ -870,7 +870,7 @@ export function GenerationStatus({
               ) : (
                 <button
                   className="btn sm"
-                  data-tip="完成当前这张后停止，后续任务暂不发送"
+                  data-tip="完成当前图片后停止，后续任务暂不发送"
                   onClick={() => run(invokeUI('generate.pause', {}))}
                 >
                   <Icon name="pause-line" />

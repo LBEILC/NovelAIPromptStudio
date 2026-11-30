@@ -88,7 +88,7 @@ export function validateIDToken(token, jwks, { issuer, audience, nonce, now = Da
       throw Error();
     return claims;
   } catch {
-    throw authError('invalid_token', 'ChatGPT 身份令牌校验失败');
+    throw authError('invalid_token', 'ChatGPT 登录信息验证失败，请重新登录');
   }
 }
 export function parseModels(body) {
@@ -146,7 +146,7 @@ export async function readResponses(response) {
     text = '';
   const decoder = new TextDecoder();
   const reader = response.body?.getReader();
-  if (!reader) throw authError('stream_disconnected', 'ChatGPT 响应流为空');
+  if (!reader) throw authError('stream_disconnected', 'ChatGPT 未返回内容');
   function event(frame) {
     const data = frame
       .split('\n')
@@ -158,7 +158,7 @@ export async function readResponses(response) {
     try {
       value = JSON.parse(data);
     } catch {
-      throw authError('request_failed', 'ChatGPT 响应流格式无效');
+      throw authError('request_failed', 'ChatGPT 返回格式无效');
     }
     if (value.type === 'response.output_text.delta') text += value.delta || '';
     if (value.type === 'response.failed' || value.type === 'error')
@@ -197,11 +197,11 @@ export async function readResponses(response) {
       }
       if (done) break;
     }
-    throw authError('stream_disconnected', 'ChatGPT 响应流在完成前断开');
+    throw authError('stream_disconnected', 'ChatGPT 连接中断，请重试');
   } catch (error) {
     if (error instanceof CommandError) throw error;
     if (error.name === 'AbortError') throw authError('canceled', '操作已取消');
-    throw authError('stream_disconnected', 'ChatGPT 响应流在完成前断开', {
+    throw authError('stream_disconnected', 'ChatGPT 连接中断，请重试', {
       status: response.status,
       requestId: response.headers.get('x-request-id'),
     });

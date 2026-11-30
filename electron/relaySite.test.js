@@ -15,7 +15,7 @@ it('opens only the selected preset site', async () => {
 
 it('rejects unknown IDs and non-HTTPS sites without opening anything', async () => {
   const open = vi.fn();
-  await expect(relaySiteHandler(open)({ id: 'unknown' })).rejects.toThrow('没有这个中转站');
+  await expect(relaySiteHandler(open)({ id: 'unknown' })).rejects.toThrow('找不到此中转站');
   for (const site of ['http://example.test', 'file:///tmp/test', 'javascript:alert(1)']) {
     await expect(relaySiteHandler(open, [{ id: 'test', site }])({ id: 'test' })).rejects.toThrow(
       'HTTPS',

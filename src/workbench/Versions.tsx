@@ -40,9 +40,9 @@ const OP_NAME: Record<ImageOperation['kind'], string> = {
 };
 /** 去背景一版三张（2.49）：按返回顺序是抠图、补全、混合 */
 const VARIANT: Record<string, string> = {
-  masked: '抠图：原图去掉背景',
-  generated: '补全：把被挡住的部分也画出来',
-  blend: '混合：抠图和补全混在一起',
+  masked: '抠图：移除原图背景',
+  generated: '补全：同时画出被遮挡的部分',
+  blend: '混合：抠图与补全的混合结果',
 };
 const SIDE: Record<string, string> = { left: '左', right: '右', top: '上', bottom: '下' };
 /** 扩图那一版的悬停：右 +256、下 +128 · 一次画完；分块失败时写只扩了哪几边 */
@@ -55,21 +55,21 @@ const outpaintTip = (o: ImageOperation) => {
   const head = done.map((k) => `${SIDE[k]} +${e[k]}`).join('、');
   const how = o.mode === 'edges' ? `按边分块 ${o.blocks?.length ?? done.length} 次` : '一次画完';
   return failed.length
-    ? `只扩了${done.map((k) => SIDE[k]).join('、')}边（${head}），${failed.map((k) => SIDE[k]).join('、')}边生成失败${o.failure ? `：${o.failure}` : ''}`
-    : `往外扩图 · ${head} · ${how}`;
+    ? `仅扩展了${done.map((k) => SIDE[k]).join('、')}边（${head}），${failed.map((k) => SIDE[k]).join('、')}边生成失败${o.failure ? `：${o.failure}` : ''}`
+    : `向外扩图 · ${head} · ${how}`;
 };
 const n2 = (v?: number) => (v == null ? '' : v.toFixed(2));
 const opTip = (o: ImageOperation) =>
   o.kind === 'upscale'
-    ? '把上一版的图宽高各放大 2 倍'
+    ? '将上一版的图片宽高各放大 2 倍'
     : o.kind === 'enhance'
-      ? `把上一版的图重新细化 · 幅度 ${o.magnitude ?? ''} · 放大 ${o.scale === 'max' ? 'Max' : `${o.scale ?? 1}x`}`
+      ? `将上一版的图片重新细化 · 幅度 ${o.magnitude ?? ''} · 放大 ${o.scale === 'max' ? 'Max' : `${o.scale ?? 1}x`}`
       : o.kind === 'inpaint'
-        ? `重绘了上一版图里的一块${o.rect ? ` · 框 ${o.rect.width} × ${o.rect.height}，在 ${o.rect.x}, ${o.rect.y}` : ''} · 重绘强度 ${n2(o.strength)}`
+        ? `重绘上一版图片的局部区域${o.rect ? ` · 框 ${o.rect.width} × ${o.rect.height}，位于 ${o.rect.x}, ${o.rect.y}` : ''} · 重绘强度 ${n2(o.strength)}`
         : o.kind === 'outpaint'
           ? outpaintTip(o)
           : o.kind === 'director'
-            ? `导演工具 · ${DIRECTOR_TOOL[o.tool || ''] || ''}${o.sent ? ` · 送去 ${o.sent.width} × ${o.sent.height}` : ''}`
+            ? `导演工具 · ${DIRECTOR_TOOL[o.tool || ''] || ''}${o.sent ? ` · 发送尺寸 ${o.sent.width} × ${o.sent.height}` : ''}`
             : `按底图生成 · 强度 ${n2(o.strength)} · 噪声 ${n2(o.noise)}`;
 
 export function Versions({ tab, before }: { tab: CommandTab; before?: () => Promise<void> }) {
@@ -223,7 +223,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
             data-enter="fade"
             data-tip={
               pick && pick.imageId !== img.projectId
-                ? `按住 ${modKey()} 点，和标着的那张对比`
+                ? `按住 ${modKey()} 点击，与已标记的图片对比`
                 : undefined
             }
             onPointerEnter={(e) =>
@@ -270,7 +270,8 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
         });
       }
     });
-    if (!cells.length) return v.parentId ? <span className="ths-empty">图片都在回收站</span> : null;
+    if (!cells.length)
+      return v.parentId ? <span className="ths-empty">图片均在回收站中</span> : null;
     const over =
       rowsOf(
         cells.map(() => w),
@@ -310,8 +311,8 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
         className="more mono"
         data-tip={
           cells.length > PICK_AT
-            ? `挑图：这一版 ${cells.length} 张铺开来挑`
-            : `显示这一版的全部 ${cells.length} 张`
+            ? `挑图：平铺此版本的 ${cells.length} 张图片`
+            : `显示此版本的全部 ${cells.length} 张`
         }
         // 图很多时（批量生成、随机块）展开会把版本栏撑得很长，直接打开挑图（2.47）
         onClick={(e) => (
@@ -391,7 +392,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               {spawned.length > 0 && (
                 <span
                   className="src link"
-                  data-tip="打开从这一版另起的作品"
+                  data-tip="打开从此版本另起的作品"
                   onClick={(e) => {
                     e.stopPropagation();
                     void invokeUI('work.open', { workId: spawned[spawned.length - 1].workId });
@@ -405,7 +406,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
                 <button
                   className={`btn quiet sm icon ver-fold ${fold ? 'on' : ''}`}
                   aria-label={fold ? '展开缩略图' : '收起缩略图'}
-                  data-tip={fold ? '展开缩略图' : '收起缩略图，只留标题和改了什么'}
+                  data-tip={fold ? '展开缩略图' : '收起缩略图，仅保留标题和改动'}
                   onClick={(e) => {
                     e.stopPropagation();
                     toggleFold(v.id);
@@ -419,7 +420,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               isRedraw(v) ? (
                 delta(v).empty ? (
                   <span className="what">
-                    提示词没改
+                    提示词未修改
                     {v.operation?.rect
                       ? ` · 区域 ${v.operation.rect.width} × ${v.operation.rect.height}`
                       : ''}
@@ -439,14 +440,14 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               )
             ) : originGone(v) ? (
               <span className="what">
-                {v.originState === 'trashed' ? '原图在回收站' : '已去掉原图'}
+                {v.originState === 'trashed' ? '原图已移入回收站' : '已移除原图'}
               </span>
             ) : origin?.deleted ? (
-              <span className="what">来自的作品已删除</span>
+              <span className="what">来源作品已删除</span>
             ) : origin ? (
               <span
                 className="what from"
-                data-tip="回到原来的作品"
+                data-tip="返回原作品"
                 onClick={(e) => {
                   e.stopPropagation();
                   void invokeUI('work.open', {
@@ -609,7 +610,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               <span className="fk">
                 <span className="fk-name">
                   <span className="t">{f.branchName}</span>
-                  {f.branchId === left && <span className="fk-left">刚才所在</span>}
+                  {f.branchId === left && <span className="fk-left">上次所在</span>}
                   {f.source === 'agent' && <span className="src">Agent</span>}
                 </span>
                 <VersionSummary compact diff={delta(f)} />
@@ -654,8 +655,8 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               </span>
               <button
                 className={`btn quiet sm icon fk-open ${fx ? 'on' : ''}`}
-                aria-label={fx ? '收起这条分支' : '展开这条分支'}
-                data-tip={fx ? '收起' : `展开这条分支的 ${fl.length} 版，不用切过去`}
+                aria-label={fx ? '收起此分支' : '展开此分支'}
+                data-tip={fx ? '收起' : `展开此分支的 ${fl.length} 版，无须切换`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setOpen(
@@ -734,7 +735,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               <Icon name={fo ? 'arrow-up-s-line' : 'more-line'} />
               <span className="fk">
                 <span className="what">
-                  {fo ? '收起' : `另外 ${forks.length - list.length} 支`}
+                  {fo ? '收起' : `其余 ${forks.length - list.length} 个分支`}
                 </span>
               </span>
             </div>
@@ -838,7 +839,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
           <span
             className="br-head"
             data-key="br-head"
-            data-tip="当前这条线所在的分支，右键可以改名"
+            data-tip="当前所在的分支，右键可重命名"
             onContextMenu={ctx(() => renameMenu(current, '[data-key="br-head"]'))}
           >
             · {current.branchName}
@@ -853,7 +854,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
             <button
               className="btn quiet sm icon"
               aria-label={allFolded ? '展开全部缩略图' : '收起全部缩略图'}
-              data-tip={allFolded ? '展开全部缩略图' : '收起全部缩略图，只留标题和改了什么'}
+              data-tip={allFolded ? '展开全部缩略图' : '收起全部缩略图，仅保留标题和改动'}
               onClick={() =>
                 saveFolded(
                   allFolded
@@ -867,7 +868,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
             <button
               className={`btn quiet sm icon ${map ? 'is-hover' : ''}`}
               aria-label="分支总览"
-              data-tip="分支总览：所有分支的图一次看全"
+              data-tip="分支总览：一次查看所有分支的图片"
               data-feature="branch-map"
               onClick={() => setMap(true)}
             >
@@ -1002,7 +1003,7 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
               />
             </label>
             <span className="help">
-              清空就恢复成"{rename.v.branchNumber ? `分支 ${rename.v.branchNumber}` : '主线'}"
+              留空则恢复为「{rename.v.branchNumber ? `分支 ${rename.v.branchNumber}` : '主线'}」
             </span>
             <div className="row">
               <span className="help key-hint">

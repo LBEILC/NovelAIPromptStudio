@@ -420,7 +420,7 @@ export function positivePromptCopyOptions(project, { includeAutomatic = false } 
       label:
         scope.kind === 'base'
           ? excludeAutomatic
-            ? '复制基础提示词（不含自动质量词）'
+            ? '复制基础提示词（不含质量 Tag）'
             : '复制完整基础提示词'
           : `复制角色 ${(scope.characterIndex ?? 0) + 1} 提示词`,
       text: promptForTransmission(

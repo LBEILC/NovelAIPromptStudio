@@ -56,7 +56,7 @@ it('summarizes a paragraph in one sentence and keeps its full comparison', () =>
     );
   const d = versionDiff(a, b);
   expect(d.paras).toHaveLength(1);
-  expect(oneLine(d)).toBe('改写了“Scene”段落');
+  expect(oneLine(d)).toBe('改写了「Scene」段落');
   expect(d.paras[0].old).toContain('stands');
   expect(d.paras[0].now).toContain('sits');
 });

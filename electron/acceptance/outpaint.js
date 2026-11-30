@@ -230,7 +230,7 @@ async function outpaintUIChecks({ h, database, generationService, call, waitJob 
     );
     await h.check(
       `扩图界面 ${scenario} 版本栏显示扩图标签`,
-      `!![...document.querySelectorAll('[data-tip]')].find(e=>e.textContent==='扩图' && e.getAttribute('data-tip').includes('${scenario === 'partial' ? '只扩了' : '往外扩图'}'))`,
+      `!![...document.querySelectorAll('[data-tip]')].find(e=>e.textContent==='扩图' && e.getAttribute('data-tip').includes('${scenario === 'partial' ? '仅扩展了' : '向外扩图'}'))`,
     );
     if (scenario === 'partial')
       await h.check(

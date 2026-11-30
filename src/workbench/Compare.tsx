@@ -334,13 +334,13 @@ function Body({
       <div className="cmp-diff" data-scroll="">
         {seedOnly ? (
           <p className="help">
-            提示词和参数一样，只有 Seed 不同：
+            提示词和参数相同，仅 Seed 不同：
             <span className="mono">
               {left.seed || '未知'} → {right.seed || '未知'}
             </span>
           </p>
         ) : diff.empty ? (
-          <p className="help">两张图的提示词和参数一样</p>
+          <p className="help">两张图片的提示词和参数相同</p>
         ) : (
           <VersionDifference diff={diff} title={rn} against={ln} redraw={redraw} />
         )}
@@ -355,7 +355,7 @@ function Body({
       </div>
       <div className="viewer-bar">
         <Seg
-          label="看法"
+          label="对比方式"
           value={mode}
           onChange={(v) => {
             setMode(v);
@@ -370,7 +370,7 @@ function Body({
           <Icon name="arrow-left-right-line" />
           交换左右
         </button>
-        <span className="help">← → 换右边那张 · 滚轮缩放 · 拖动平移 · 双击适应窗口</span>
+        <span className="help">← → 切换右侧图片 · 滚轮缩放 · 拖动平移 · 双击适应窗口</span>
         <span className="sp" />
         <span className="mono muted">
           {data.bi + 1} / {data.b.items.length}

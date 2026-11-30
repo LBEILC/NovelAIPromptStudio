@@ -163,9 +163,9 @@ it('keeps legacy batch tokens readable and reports a deleted work clearly', () =
       expect(db.loadProject(a.id).work_refs).toHaveLength(1);
       const next = db.versions.detachImages('legacy-detach-work', [a.id]);
       db.versions.trash(db.versions.list('legacy-detach-work'));
-      expect(() => db.versions.restoreDetached(next.undo)).toThrow('已经不在了');
+      expect(() => db.versions.restoreDetached(next.undo)).toThrow('已不存在');
       raw.prepare('DELETE FROM works WHERE id=?').run('legacy-detach-work');
-      expect(() => db.versions.restoreDetached(next.undo)).toThrow('已经不在了');
+      expect(() => db.versions.restoreDetached(next.undo)).toThrow('已不存在');
     } finally {
       raw.close();
     }

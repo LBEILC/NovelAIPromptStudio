@@ -1,13 +1,16 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
+import { MODEL_ORDER } from '../src/shared/params.ts';
 import sharp from 'sharp';
 import { modelKey, fingerprintVibe } from './vibes.js';
+
+export const MAX_REFERENCE_IMAGE_BYTES = 100 * 1024 * 1024;
 
 export async function referenceImage(source) {
   const input = source.startsWith('data:')
     ? Buffer.from(source.split(',')[1], 'base64')
     : await fs.readFile(source);
-  if (input.length > 100 * 1024 * 1024) throw new Error('参考图过大');
+  if (input.length > MAX_REFERENCE_IMAGE_BYTES) throw new Error('参考图过大');
   return sharp(input).rotate().removeAlpha().png().toBuffer();
 }
 // Official V5 buckets in ascending aspect ratio, mirrored around the square.
@@ -60,6 +63,36 @@ export async function preciseImage(source, model) {
       .toBuffer()
   ).toString('base64');
 }
+function variantInformation(doc, variant) {
+  return (
+    variant.params?.information_extracted ??
+    (doc.type === 'encoding' ? doc.importInfo?.information_extracted : null) ??
+    null
+  );
+}
+
+export function describeVibe(doc) {
+  const models = MODEL_ORDER.filter(
+    (model) => Object.keys(doc.encodings[modelKey(model)] || {}).length > 0,
+  );
+  return {
+    id: doc.id,
+    name: doc.name,
+    thumbnail: doc.thumbnail || null,
+    createdAt:
+      typeof doc.createdAt === 'number' ? new Date(doc.createdAt).toISOString() : doc.createdAt,
+    models,
+    informations: Object.fromEntries(
+      models.map((model) => [
+        model,
+        Object.values(doc.encodings[modelKey(model)])
+          .map((v) => variantInformation(doc, v))
+          .filter((n) => n !== null),
+      ]),
+    ),
+  };
+}
+
 export function createVibeLibrary(connection) {
   // Additive table: historical retired vibe tables and old library records remain untouched.
   connection.exec(
@@ -71,11 +104,19 @@ export function createVibeLibrary(connection) {
   };
   const save = (document) =>
     connection
-      .prepare('INSERT OR REPLACE INTO reference_vibes VALUES (?,?)')
+      .prepare(
+        'INSERT INTO reference_vibes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET document_json=excluded.document_json',
+      )
       .run(document.id, JSON.stringify(document));
+  function* documents() {
+    for (const row of connection
+      .prepare('SELECT document_json FROM reference_vibes ORDER BY rowid DESC')
+      .iterate())
+      yield JSON.parse(row.document_json);
+  }
   const variant = (doc, model, information) =>
     Object.values(doc?.encodings?.[modelKey(model)] || {}).find(
-      (v) => (v.params?.information_extracted ?? null) === information,
+      (v) => variantInformation(doc, v) === information,
     );
   return {
     get,
@@ -109,37 +150,9 @@ export function createVibeLibrary(connection) {
         },
       };
     },
-    list: () =>
-      connection
-        .prepare('SELECT document_json FROM reference_vibes ORDER BY rowid DESC')
-        .all()
-        .map((row) => {
-          const d = JSON.parse(row.document_json),
-            models = Object.keys(d.encodings).map(
-              (key) =>
-                ({
-                  v4full: 'nai-diffusion-4-full',
-                  v4curated: 'nai-diffusion-4-curated-preview',
-                  'v4-5full': 'nai-diffusion-4-5-full',
-                  'v4-5curated': 'nai-diffusion-4-5-curated',
-                })[key],
-            );
-          return {
-            id: d.id,
-            name: d.name,
-            thumbnail: d.thumbnail || null,
-            createdAt: d.createdAt,
-            models,
-            informations: Object.fromEntries(
-              models.map((m) => [
-                m,
-                Object.values(d.encodings[modelKey(m)]).flatMap((v) =>
-                  v.params ? [v.params.information_extracted] : [],
-                ),
-              ]),
-            ),
-          };
-        }),
+    documents,
+    list: () => Array.from(documents(), describeVibe),
+    remove: (id) => connection.prepare('DELETE FROM reference_vibes WHERE id=?').run(id),
     async resolve(ref, model, encode) {
       let doc = ref.libraryId ? get(ref.libraryId) : null;
       if (!doc && ref.thumbnail) {
@@ -164,18 +177,22 @@ export function createVibeLibrary(connection) {
         return { encoding: cached.encoding, libraryId: doc.id, file: `${doc.id}.naiv4vibe` };
       if (!ref.encode && ref.encoding && ref.model === model) return { encoding: ref.encoding };
       if (!doc?.image || ref.information === null)
-        throw new Error('参考图没有适用于这个模型的编码或原图');
+        throw new Error('参考图没有适用于此模型的编码或原图');
       if (!encode) return { pending: true, cacheKey: `${doc.id}:${model}:${ref.information}` };
+      const wasStored = !!get(doc.id);
       const encoding = await encode({
         image: doc.image,
         model,
         information_extracted: ref.information,
       });
-      if (!encoding) throw new Error('Vibe 编码响应为空');
+      if (!encoding) throw new Error('未返回 Vibe 编码');
       const key = crypto
         .createHash('sha256')
         .update(`information_extracted:${ref.information}`)
         .digest('hex');
+      const latest = get(doc.id);
+      if (wasStored && !latest) return { encoding };
+      doc = latest || doc;
       doc.encodings[modelKey(model)] ??= {};
       doc.encodings[modelKey(model)][key] = {
         encoding,

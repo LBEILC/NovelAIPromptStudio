@@ -45,5 +45,5 @@ export function imageAccessibleName(image) {
   const shown = imageDisplayName(image);
   if (shown) return shown;
   const date = new Date(image.created_at);
-  return `图片，导入于 ${date.getMonth() + 1} 月 ${date.getDate()} 日 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `图片，导入于 ${date.getMonth() + 1}月${date.getDate()}日 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }

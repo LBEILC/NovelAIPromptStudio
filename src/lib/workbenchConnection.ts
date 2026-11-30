@@ -94,7 +94,7 @@ function rebase(remote: CommandSession, base: CommandSession, local: CommandSess
 }
 
 export function workbenchErrorMessage(message: string) {
-  return message.includes('重新读取') ? '工作台保存失败，输入仍保留在界面，请稍后再试' : message;
+  return message.includes('重新读取') ? '工作台保存失败，输入内容已保留，请稍后重试' : message;
 }
 
 export class WorkbenchConnection {
@@ -227,7 +227,7 @@ export class WorkbenchConnection {
       this.confirmed = applyChanges(this.confirmed, result.data);
       if (this.current === next) this.current = this.confirmed;
       else this.current = rebase(this.confirmed, next, this.current);
-      if (overwritten) this.notify('Agent 同时改了这个标签页，已保留你的修改');
+      if (overwritten) this.notify('Agent 同时修改了此标签页，已保留你的修改');
       // No React state update on acknowledgement: only revision bookkeeping.
     })();
     try {

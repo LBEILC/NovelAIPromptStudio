@@ -149,7 +149,7 @@ export default function WorkbenchPage(p: WorkbenchPageProps) {
         <div className="empty">
           <EmptyMark />
           <h3>将 NovelAI 图片拖到此处</h3>
-          <p>读取提示词和全部参数，整理修改后可直接生成新版本。</p>
+          <p>读取提示词和全部参数，整理修改后可直接生成新版本</p>
           <div className="acts">
             <button
               className={`btn ink ${p.loading ? 'loading' : ''}`}
@@ -173,7 +173,7 @@ export default function WorkbenchPage(p: WorkbenchPageProps) {
               从剪贴板打开
             </button>
           </div>
-          <span className="fine">打开图片不会修改原图，也不会自动存进图片库。</span>
+          <span className="fine">打开图片不会修改原图，也不会自动存入图片库</span>
           {p.error && (
             <div className="banner danger">
               <Icon name="error-warning-line" />

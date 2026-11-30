@@ -19,27 +19,27 @@ export const DIRECTOR_TOOLS: { id: DirectorTool; name: string; icon: string; hel
     id: 'bg-removal',
     name: '去背景',
     icon: 'scissors-cut-line',
-    help: '去掉背景留下人物，得到三张：抠图、补全被挡住的部分、两者混合',
+    help: '移除背景并保留人物，生成三张：抠图、补全被遮挡部分、两者混合',
   },
-  { id: 'lineart', name: '线稿', icon: 'pen-nib-line', help: '转成干净的线稿，白底' },
-  { id: 'sketch', name: '草图', icon: 'pencil-line', help: '转成铅笔草图，背景也一起' },
+  { id: 'lineart', name: '线稿', icon: 'pen-nib-line', help: '转换为干净的白底线稿' },
+  { id: 'sketch', name: '草图', icon: 'pencil-line', help: '转换为铅笔草图，包括背景' },
   {
     id: 'colorize',
     name: '上色',
     icon: 'palette-line',
-    help: '给线稿或草图上色，可以写想要的颜色',
+    help: '为线稿或草图上色，可填写所需颜色',
   },
   {
     id: 'emotion',
     name: '换表情',
     icon: 'emotion-happy-line',
-    help: '只改脸上的表情，适合正面、清楚的单人脸',
+    help: '仅修改面部表情，适用于正面、清晰的单人面部',
   },
   {
     id: 'declutter',
     name: '去杂物',
     icon: 'eraser-line',
-    help: '自动去掉画面里杂乱的小东西；要去掉指定的东西用局部重绘',
+    help: '自动移除画面中杂乱的小物件；如需移除指定内容，请使用局部重绘',
   },
 ];
 /** 去背景、去杂物按三倍计价，有 Opus 也收费 */
@@ -168,7 +168,7 @@ export function DirectorOps({
               onClick: () => {},
             }
           : {
-              'data-tip': '导演工具：去背景、线稿、上色、换表情……',
+              'data-tip': '导演工具：去背景、线稿、上色、换表情…',
               onClick: () => onOpen(!open),
             })}
       >
@@ -187,7 +187,7 @@ export function DirectorOps({
       >
         <div className="op-h">
           <b>导演工具</b>
-          <span className="help">把这张图转一转，结果是新的一版，提示词照旧是这张图那一版的</span>
+          <span className="help">对此图进行转换，结果为新版本，提示词沿用此图所在版本</span>
         </div>
         <div className="dir-tools" role="radiogroup" aria-label="工具">
           {DIRECTOR_TOOLS.map((t) => (
@@ -213,7 +213,7 @@ export function DirectorOps({
               <input
                 className="field sm"
                 value={prompt}
-                placeholder="可选，比如 blue hair, red dress"
+                placeholder="可选，例如 blue hair, red dress"
                 aria-label="上色提示词"
                 onChange={(e) => setPrompt(e.target.value)}
               />
@@ -262,7 +262,7 @@ export function DirectorOps({
               <input
                 className="field sm"
                 value={extra}
-                placeholder="可选，比如 blush, tears"
+                placeholder="可选，例如 blush, tears"
                 aria-label="换表情的附加提示词"
                 onChange={(e) => setExtra(e.target.value)}
               />
@@ -283,7 +283,7 @@ export function DirectorOps({
             ) : error ? (
               <span className="help danger">{error}</span>
             ) : PRICEY.has(tool) ? (
-              <span className="help">{meta.name}按三倍计价，有 Opus 也收费</span>
+              <span className="help">{meta.name}按三倍计价，Opus 订阅同样收费</span>
             ) : null}
           </span>
           <span className="sp" />

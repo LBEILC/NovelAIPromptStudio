@@ -103,7 +103,7 @@ it('rejects Agent and invalid scopes, snapshots source data and only regenerates
       throw Error('maintenance timed out');
     };
     for (const name of Object.keys(h))
-      expect(() => validateCommand(name, {}, 'agent')).toThrow(/只供/);
+      expect(() => validateCommand(name, {}, 'agent')).toThrow(/仅供/);
     for (const scopes of [[], ['images'], ['cards', 'cards']])
       expect(() =>
         validateCommand('library.cache.rebuild', { inspectionId: 'a', scopes }, 'ui'),

@@ -79,7 +79,7 @@ function chatContent(body) {
       .map((item) => item?.text || '')
       .join('')
       .trim();
-  throw new Error('模型没有返回文本内容');
+  throw new Error('模型未返回文本内容');
 }
 
 function chatBody(model, messages) {
@@ -173,7 +173,7 @@ export async function listModels(settings, fetcher = globalThis.fetch) {
     .map((item) => (typeof item === 'string' ? item : item?.id))
     .filter(Boolean)
     .sort((left, right) => left.localeCompare(right));
-  if (!models.length) throw new Error('API 已连接，但没有返回可用模型');
+  if (!models.length) throw new Error('已连接 AI 服务，但未返回可用模型');
   return models;
 }
 
@@ -212,7 +212,7 @@ function parseTranslationJson(content, expectedLength) {
     .trim();
   const firstBrace = withoutFence.indexOf('{');
   const lastBrace = withoutFence.lastIndexOf('}');
-  if (firstBrace === -1 || lastBrace <= firstBrace) throw new Error('模型没有按要求返回 JSON 译文');
+  if (firstBrace === -1 || lastBrace <= firstBrace) throw new Error('模型返回的译文格式不正确');
   let parsed;
   try {
     parsed = JSON.parse(withoutFence.slice(firstBrace, lastBrace + 1));
@@ -272,7 +272,7 @@ async function translateTagBatch(cleaned, baseUrl, model, settings, fetcher, sig
 export async function translateTags(texts, settings, fetcher = globalThis.fetch, signal) {
   if (!Array.isArray(texts)) throw new Error('翻译内容格式无效');
   const cleaned = texts.map((text) => String(text || '').trim());
-  if (!cleaned.length || cleaned.some((text) => !text)) throw new Error('没有可翻译的 Tag');
+  if (!cleaned.length || cleaned.some((text) => !text)) throw new Error('暂无可翻译的 Tag');
 
   const baseUrl = normalizeBaseUrl(settings.baseUrl);
   const model = requireModel(settings);

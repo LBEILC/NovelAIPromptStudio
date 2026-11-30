@@ -22,11 +22,11 @@ export async function textEditingChecks({ h, raw, draft, reset, modifier }) {
   const menu = 'document.querySelector(".menu:not(.leaving)")';
   await check(
     '基础提示词菜单显示可去掉的重复数为 1',
-    `[...${menu}.querySelectorAll("[role=menuitem]")].some(n=>n.textContent.trim()==="去掉重复的1")`,
+    `[...${menu}.querySelectorAll("[role=menuitem]")].some(n=>n.textContent.trim()==="移除重复项1")`,
   );
-  await click('去掉重复的', menu);
+  await click('移除重复项', menu);
   const toast =
-    '[...document.querySelectorAll(".toast:not(.leaving)")].find(n=>n.textContent.includes("已去掉 1 个重复的 Tag"))';
+    '[...document.querySelectorAll(".toast:not(.leaving)")].find(n=>n.textContent.includes("已移除 1 个重复 Tag"))';
   const removed = `${raw}===${JSON.stringify(cleaned)} && !!(${toast})`;
   await wait(removed);
   await check('去重后保留不同权重的 street 并显示通知', removed);
@@ -36,7 +36,7 @@ export async function textEditingChecks({ h, raw, draft, reset, modifier }) {
   await key('e', modifier);
   const warning = 'document.querySelector(".tx-dup")';
   await check('文本方式在提示词下方显示重复提示', `${warning}?.textContent.includes("重复：")`);
-  await click('去掉重复的', warning);
+  await click('移除重复项', warning);
   // workbench.list flushes pending editor text. Observe the saved session directly
   // so checking the debounce and IME cannot itself commit the text under test.
   const persistedRaw = `window.studio.invoke('workbench.session',{}).then(({data})=>data.tabs.find(t=>t.id===data.activeTabId).project.prompt_structure.base_prompt_raw)`;
@@ -131,11 +131,11 @@ export async function textEditingChecks({ h, raw, draft, reset, modifier }) {
     windowsVirtualKeyCode: 8,
   });
   await h.wait(
-    '!!document.querySelector(".tx-hl .bad")&&document.querySelector(".tx-err")?.textContent.includes("第 1 行：{ 没有配对")',
+    '!!document.querySelector(".tx-hl .bad")&&document.querySelector(".tx-err")?.textContent.includes("第 1 行：{ 未配对")',
   );
   await check(
     '不配对括号显示波浪线和行号',
-    '!!document.querySelector(".tx-hl .bad")&&document.querySelector(".tx-err").textContent.includes("第 1 行：{ 没有配对")',
+    '!!document.querySelector(".tx-hl .bad")&&document.querySelector(".tx-err").textContent.includes("第 1 行：{ 未配对")',
   );
 
   await h.screenshot('workbench-text-syntax');

@@ -28,8 +28,8 @@ describe('text editing rules', () => {
   });
   it('reports all three syntax errors with their own line numbers', () => {
     expect(textErrors('rain\n{clouds\n1.3::wind')).toEqual([
-      { at: 5, msg: '第 2 行：{ 没有配对' },
-      { at: 13, msg: '第 3 行：少一个 ::' },
+      { at: 5, msg: '第 2 行：{ 未配对' },
+      { at: 13, msg: '第 3 行：缺少 ::' },
     ]);
     expect(textErrors('rain\n::')).toEqual([{ at: 5, msg: '第 2 行：多余的 ::' }]);
     expect(textErrors('{rain}, [wind], 1.3::clouds, sky::')).toEqual([]);

@@ -8,17 +8,17 @@ const RELEASES = 'https://github.com/LBEILC/NovelAIPromptStudio/releases';
 const CDK_ERRORS = {
   7001: 'CDK 已过期，请续费或更换',
   7002: 'CDK 不正确，请检查后重新填写',
-  7003: '今天的下载次数已用完，请明天再试',
-  7004: '这个 CDK 不适用于本软件',
+  7003: '今日下载次数已用完，请明天重试',
+  7004: '此 CDK 不适用于本软件',
   7005: 'CDK 已被封禁，请联系 Mirror酱 客服',
-  8009: '这是测试用 CDK，不能下载',
+  8009: '此 CDK 为测试用途，无法下载',
 };
 
 export function mirrorFailure(code = -1) {
   return {
     mirrorCode: code,
     mirrorFallback: !Object.hasOwn(CDK_ERRORS, code),
-    error: CDK_ERRORS[code] || 'Mirror酱 暂时不可用，请稍后再试或改用 GitHub 下载',
+    error: CDK_ERRORS[code] || 'Mirror酱 暂时不可用，请稍后重试或改用 GitHub 下载',
   };
 }
 

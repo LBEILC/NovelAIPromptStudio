@@ -173,11 +173,11 @@ export function selectedOverviewEntries(project, selectedKeys = []) {
 export function overviewMoveContext(project, selectedKeys = []) {
   const entries = selectedOverviewEntries(project, selectedKeys);
   const polarities = new Set(entries.map((entry) => entry.scopePolarity));
-  if (!entries.length) return { disabled: true, description: '没有可移动的 Tag', options: [] };
+  if (!entries.length) return { disabled: true, description: '暂无可移动的 Tag', options: [] };
   if (polarities.size !== 1) {
     return {
       disabled: true,
-      description: '正面与负面 Tag 不能混合移动',
+      description: '正面与负面 Tag 不可混合移动',
       options: [],
     };
   }
@@ -192,7 +192,7 @@ export function overviewMoveContext(project, selectedKeys = []) {
   const disabled = options.every((option) => option.disabled);
   return {
     disabled,
-    description: disabled ? '没有其他可移动的提示词区域' : '',
+    description: disabled ? '无其他可移动的提示词区域' : '',
     options,
   };
 }
@@ -293,7 +293,7 @@ export function overviewSelectionMenuItems({
     },
     {
       key: 'set-selected-tags-category',
-      label: `设置已选 ${count} 个 Tag 分类`,
+      label: `设置已选 ${count} 个 Tag 的分类`,
       type: 'submenu',
       openOnHover: true,
       children: categories.map(([category, label]) => ({

@@ -234,9 +234,12 @@ function Editor(
       ? `（${est!.edges.blocks.map((b) => `${SIDE_NAME[b.edge]} ${b.width} × ${b.height}`).join('，')}）`
       : '';
   const unavailable = est ? (mode === 'whole' ? est.whole : est.edges).unavailable : '';
-  const note = unavailable || error || (!any ? '拖四条边往外扩，或者点上面的比例' : '');
+  const note = unavailable || error || (!any ? '拖动四条边向外扩展，或点击上方的比例' : '');
   const warn = [
-    mode === 'whole' && big && !fullSize && '整张比免费尺寸大，会缩小来画，新区域损失一些细节',
+    mode === 'whole' &&
+      big &&
+      !fullSize &&
+      '整张图片超出免费尺寸，将缩小后绘制，新区域细节会有损失',
     est?.ignored?.length && `扩图不使用${est.ignored.map((x) => IGNORED[x] || x).join('、')}`,
   ].filter(Boolean) as string[];
   const can = any && !!est && !unavailable && !busy;
@@ -285,7 +288,7 @@ function Editor(
       <div className="viewer-bar ip-top">
         <b>扩图</b>
         <span className="label">比例</span>
-        <span className="op-ratios" role="group" aria-label="扩到这个比例">
+        <span className="op-ratios" role="group" aria-label="扩展到此比例">
           {RATIOS.map(([name, r]) => {
             const to = dims ? ratioEdges(W, H, r) : null;
             return (
@@ -294,13 +297,13 @@ function Editor(
                 className={`btn quiet sm ${ratioOn(r) ? 'on' : ''} ${to ? '' : 'is-off'}`}
                 aria-pressed={ratioOn(r)}
                 {...(to
-                  ? { 'data-tip': `两边均匀扩到 ${name}`, onClick: () => setEdges(to) }
+                  ? { 'data-tip': `两侧均匀扩展到 ${name}`, onClick: () => setEdges(to) }
                   : {
                       'aria-disabled': true,
                       'data-tip':
                         dims && Math.abs(W / H - r) < 0.01
-                          ? '原图就是这个比例'
-                          : '扩到这个比例超过原图 2 倍',
+                          ? '原图已是此比例'
+                          : '扩展到此比例将超过原图的 2 倍',
                       onClick: () => {},
                     })}
               >
@@ -314,7 +317,9 @@ function Editor(
           重置
         </button>
         <span className="sp" />
-        <span className="help">用右边的提示词画新区域 · 拖四条边往外扩，宽高各最多到原图 2 倍</span>
+        <span className="help">
+          使用右侧提示词绘制新区域 · 拖动四条边向外扩展，宽高最多各为原图的 2 倍
+        </span>
       </div>
       <div
         ref={box}
@@ -373,7 +378,7 @@ function Editor(
                 key={k}
                 className={`op-grip ${k}`}
                 role="slider"
-                aria-label={`${SIDE_NAME[k]}边扩多少`}
+                aria-label={`${SIDE_NAME[k]}边扩展量`}
                 aria-valuenow={edges[k]}
                 aria-valuemin={0}
                 aria-valuemax={room(k === 'left' || k === 'right' ? W : H)}
@@ -402,7 +407,7 @@ function Editor(
           ) : (
             <>
               <span className="help">
-                提示词写新区域里要有什么；照搬原图的提示词，旁边容易再画一个主体
+                提示词描述新区域的内容；沿用原图提示词时，容易在旁边多画出一个主体
               </span>
               {warn.map((w) => (
                 <span key={w} className="help warn">
@@ -418,17 +423,17 @@ function Editor(
             'whole',
             '一次画完',
             est ? `生成 ${est.whole.width} × ${est.whole.height} · ${priceOf(est.whole)}` : '…',
-            '整张扩大后的图一次画完，几条边同时看到整体',
+            '将扩展后的整张图片一次画完，各边可兼顾整体',
           )}
           {card(
             'edges',
             '按边分块',
             est ? `${blocks} 次 · ${blockSize} · ${priceOf(est.edges)}` : '…',
-            `每条边连着一块原图单独画，新区域更清楚；几条边就画几次${blockTip}`,
+            `每条边连同相邻的原图区域单独绘制，新区域更清晰；每条边各绘制一次${blockTip}`,
           )}
         </span>
         {mode === 'whole' && big && (
-          <span className="ip-full" data-tip="不缩小，按扩大后的整张来画，会收费">
+          <span className="ip-full" data-tip="不缩小，按扩展后的整张尺寸绘制，将收费">
             <Switch on={fullSize} onChange={setFullSize} label="按原尺寸" />
             按原尺寸
           </span>
@@ -442,7 +447,7 @@ function Editor(
           disabled={busy}
           {...(can
             ? { onClick: () => void go() }
-            : { 'aria-disabled': true, 'data-tip': note || '现在不能扩图', onClick: () => {} })}
+            : { 'aria-disabled': true, 'data-tip': note || '当前无法扩图', onClick: () => {} })}
         >
           {busy && <Icon name="loader-4-line" />}
           扩图

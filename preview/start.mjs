@@ -141,6 +141,7 @@ async function scenario({ action, value }) {
         tier: 3,
         balance: 10000,
         usage: 12,
+        isNegative: false,
         failNext: 0,
         failAt: 0,
         delay: 1500,
@@ -172,6 +173,7 @@ async function scenario({ action, value }) {
     Object.assign(services.novel.state, {
       tier: value === 'unsubscribed' ? 0 : 3,
       usage: value === 'usage' ? 100 : 12,
+      isNegative: value === 'usage',
       balance: value === 'balance' ? 0 : 10000,
     });
     await session.call('account.refresh');

@@ -118,6 +118,19 @@ it('supports pool CRUD, probability edits, case-sensitive unique names and block
       .entries,
   ).toHaveLength(2);
 });
+it('appends consecutive block texts in selection order with unit probability and preserves existing weights', async () => {
+  const { item } = await call('material.pool.create', { name: 'Synthetic choices' });
+  await call('material.pool.entry.add', { id: item.id, text: 'synthetic original', chance: 3 });
+  for (const text of ['synthetic second', 'synthetic third'])
+    await call('material.pool.entry.add', { id: item.id, text });
+  expect(database.materials.get(item.id).entries.map(({ text, chance }) => [text, chance])).toEqual(
+    [
+      ['synthetic original', 3],
+      ['synthetic second', 1],
+      ['synthetic third', 1],
+    ],
+  );
+});
 it('renames references in every open draft, preserves history and enforces agent edit locks', async () => {
   const pool = await makePool();
   await call('prompt.set', { tabId, scope: 'base:prompt', text: '__Action*2r__' });

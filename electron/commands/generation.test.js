@@ -1,5 +1,5 @@
 import '../fixtures/databaseTestBudget.js';
-import { it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +10,166 @@ import { readWorkbenchImage } from '../workbench.js';
 import { startFakeNovelAI } from '../fixtures/novelAIService.js';
 import { createPromptStructure } from '../../src/lib/promptStructure.js';
 import { parsePrompt } from '../../src/lib/prompt.js';
+
+describe('official account quota synchronization', () => {
+  let root, database, commands, official, events, remote, now, online;
+  const call = async (name, input = {}, source = 'ui') => {
+    const result = await commands.dispatch(name, input, source);
+    if (!result.ok) throw Error(result.error.message);
+    return result.data;
+  };
+  const focus = () => call('account.refresh', { ifStale: true });
+  const save = () => call('account.save', { token: 'fixture-token' });
+  beforeEach(async () => {
+    root = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-quota-'));
+    database = await openDatabase(root);
+    const preferences = openPreferences(root, {
+      isEncryptionAvailable: () => true,
+      encryptString: (s) => Buffer.from(s),
+      decryptString: (b) => b.toString(),
+    });
+    online = true;
+    now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    remote = {
+      tier: 3,
+      active: true,
+      perks: { fixture: true },
+      trainingStepsLeft: { fixedTrainingStepsLeft: 0, purchasedTrainingSteps: 0 },
+      usage: { percent: 103, isNegative: true, timeUntilNextPercent: 60 },
+    };
+    official = vi.fn(async () => Response.json(remote));
+    events = [];
+    commands = await createCommands({
+      directory: root,
+      database,
+      preferences,
+      version: 'test',
+      busy: () => false,
+      isOnline: () => online,
+      fetcher: (url, options) => {
+        if (url.pathname === '/user/subscription') return official(url, options);
+        if (url.pathname.endsWith('/models')) return Response.json({ data: [] });
+        throw Error('Unexpected fixture request');
+      },
+      emit: (event) => {
+        if (event.type === 'generation') events.push(event.data);
+      },
+    });
+  });
+  afterEach(async () => {
+    try {
+      await commands.close();
+    } finally {
+      vi.restoreAllMocks();
+      database.close();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+  it('refreshes both balances and the entire subscription once when returning to the app', async () => {
+    await save();
+    Object.assign(remote.trainingStepsLeft, {
+      fixedTrainingStepsLeft: 120,
+      purchasedTrainingSteps: 35,
+    });
+    remote.usage = { percent: 7, isNegative: false, timeUntilNextPercent: 90 };
+    events.length = 0;
+    now += 5_000;
+    await Promise.all([focus(), focus(), focus()]);
+    expect(official).toHaveBeenCalledTimes(2);
+    expect(official.mock.calls.every(([, options]) => options.cache === 'no-store')).toBe(true);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ balance: 155, subscription: remote });
+    now += 29_999;
+    await focus();
+    expect(official).toHaveBeenCalledTimes(2);
+    now++;
+    await focus();
+    expect(official).toHaveBeenCalledTimes(3);
+  });
+  it.each(['generate.estimate', 'generate.start'])(
+    'rechecks stale V5 usage before %s',
+    async (name) => {
+      await save();
+      const { tab } = await call('workbench.new', { width: 512, height: 512 });
+      const input = { tabId: tab.id, count: 1 };
+      remote.usage = { percent: 0, isNegative: false, timeUntilNextPercent: 60 };
+      expect((await call('generate.estimate', input)).free).toBe(false);
+      now += 15_000;
+      // Agent confirmation keeps the queue from sending any image request.
+      const result = await call(name, input, 'agent');
+      expect(result).toMatchObject(
+        name === 'generate.start'
+          ? { state: 'pending', estimate: 0 }
+          : { free: true, anlas: 0, usage: 0 },
+      );
+      expect(official).toHaveBeenCalledTimes(2);
+    },
+  );
+  it('admits a paid generation after a top-up and still blocks when the latest balance is insufficient', async () => {
+    remote.tier = 1;
+    remote.usage.isNegative = false;
+    await save();
+    const { tab } = await call('workbench.new', {});
+    const input = { tabId: tab.id, count: 1 };
+    now += 15_000;
+    await expect(call('generate.start', input, 'agent')).rejects.toThrow('Anlas 不足');
+    remote.trainingStepsLeft.purchasedTrainingSteps = 1000;
+    now += 15_000;
+    const job = await call('generate.start', input, 'agent');
+    expect(job.state).toBe('pending');
+    expect(job.estimate).toBeGreaterThan(0);
+    expect(official).toHaveBeenCalledTimes(3);
+  });
+  it('skips automatic requests without a token, offline and on relay, and ignores late official responses', async () => {
+    await focus();
+    expect(official).not.toHaveBeenCalled();
+    await save();
+    now += 30_000;
+    online = false;
+    await focus();
+    expect(official).toHaveBeenCalledTimes(1);
+    online = true;
+    const waiting = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    official.mockImplementationOnce(() => {
+      started.resolve();
+      return waiting.promise;
+    });
+    const inFlight = focus();
+    await started.promise;
+    await call('account.relay.save', { baseUrl: 'https://relay.invalid', key: 'fixture-key' });
+    await call('account.connection.save', { connection: 'relay' });
+    waiting.resolve(Response.json(remote));
+    await inFlight;
+    now += 30_000;
+    const state = await focus();
+    expect(state).toMatchObject({
+      subscription: null,
+      balance: 0,
+      settings: { connection: 'relay' },
+    });
+    expect(official).toHaveBeenCalledTimes(2);
+  });
+  it('silently retains the last snapshot on automatic failure and reports manual failure', async () => {
+    await save();
+    now += 30_000;
+    official.mockRejectedValue(TypeError('offline'));
+    events.length = 0;
+    expect(await focus()).toMatchObject({ subscription: remote, accountError: '' });
+    await focus();
+    expect(events).toHaveLength(0);
+    expect(official).toHaveBeenCalledTimes(2);
+    await expect(call('account.refresh')).rejects.toThrow('无法连接');
+    expect(await call('account.get')).toMatchObject({
+      subscription: remote,
+      accountError: expect.stringContaining('无法连接'),
+    });
+    official.mockResolvedValueOnce(Response.json(null));
+    await expect(call('account.refresh')).rejects.toThrow('无法读取 NovelAI 订阅信息');
+    expect((await call('account.get')).subscription).toEqual(remote);
+  });
+});
 
 it('runs generation through the command boundary with agent confirmation and version persistence', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'studio-generation-commands-'));
@@ -257,7 +417,7 @@ it('returns null models through the relay command when all model lists are unrea
       });
     }
     await relay('switch', { slot: second });
-    await expect(relay('remove', { slot: second })).rejects.toThrow('先切到别的中转站再删除');
+    await expect(relay('remove', { slot: second })).rejects.toThrow('请先切换到其他中转站再删除');
     expect((await relay('remove', { slot: first })).slots.map((s) => s.id)).not.toContain(first);
     expect(preferences.relayKey(first)).toBe('');
   } finally {
@@ -317,7 +477,7 @@ it('switches independent relay keys through commands, preserves cached models on
     await expect(call('account.relay.save', { baseUrl: 'https://api.chr1.com' })).rejects.toThrow(
       '先填 Key',
     );
-    await expect(call('account.relay.switch', { slot: 'chr1' })).rejects.toThrow('还没有保存 Key');
+    await expect(call('account.relay.switch', { slot: 'chr1' })).rejects.toThrow('尚未保存 Key');
     for (const [baseUrl, key] of [
       ['https://api.chr1.com', 'acceptance-token'],
       ['https://api.hamubox.com/v1/novelai', 'acceptance-token-second'],

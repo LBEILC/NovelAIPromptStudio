@@ -28,19 +28,19 @@ export function randomCommands({ services, store, tab, edit, locate, unlocked, e
   };
   const entry = (text, chance = 1, id = crypto.randomUUID()) => {
     if (!text.trim() || !Number.isFinite(chance) || chance <= 0)
-      throw new CommandError('invalid_input', '条目不能为空，概率必须为正数');
+      throw new CommandError('invalid_input', '条目不可为空，概率须为正数');
     return { id, text: text.trim(), chance };
   };
   const changeBlock = (input, replace) =>
     edit(input, (doc) => {
       const { section } = locate(doc, input);
       if (section.scope.polarity === 'undesired')
-        throw new CommandError('invalid_input', '负面提示词不能使用随机块');
+        throw new CommandError('invalid_input', '负面提示词不支持随机块');
       if (
         (input.min === undefined) !== (input.max === undefined) ||
         (input.step !== undefined && input.min === undefined)
       )
-        throw new CommandError('invalid_input', '随机权重需要同时提供 min 和 max');
+        throw new CommandError('invalid_input', '随机权重须同时提供 min 和 max');
       const marker = formatRandomMarker({
         pool: input.pool,
         count: input.count,

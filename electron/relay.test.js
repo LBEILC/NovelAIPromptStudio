@@ -41,9 +41,9 @@ it('checks TaleAPI infill against base models without broadening other relay rul
     if (baseUrl === RELAY_PRESETS[0].address) {
       expect(() => checkRelayRequest(settings, request)).not.toThrow();
       expect(() => checkRelayRequest(settings, request, 1)).toThrow('新的 Vibe');
-    } else expect(() => checkRelayRequest(settings, request)).toThrow('中转站没有这个模型');
+    } else expect(() => checkRelayRequest(settings, request)).toThrow('中转站不提供此模型');
     settings.relay.models = [];
-    expect(() => checkRelayRequest(settings, request)).toThrow('中转站没有这个模型');
+    expect(() => checkRelayRequest(settings, request)).toThrow('中转站不提供此模型');
     settings.connection = 'official';
     expect(() => checkRelayRequest(settings, request)).not.toThrow();
   }
@@ -144,7 +144,7 @@ describe('relay boundary', () => {
       token: () => 'synthetic-key',
       fetchImpl: async () => Response.json({ error: 'Invalid URL' }, { status: 400 }),
     });
-    await expect(client.generate(request())).rejects.toThrow('中转站拒绝了这次请求：Invalid URL');
+    await expect(client.generate(request())).rejects.toThrow('中转站拒绝了此次请求：Invalid URL');
   });
   it.each([
     ['/novelai', '/novelai'],
@@ -173,7 +173,7 @@ describe('relay boundary', () => {
     'https://example.com/#x',
   ])('rejects %s', (url) =>
     expect(() => normalizeRelayUrl(url)).toThrow(
-      '中转站地址无效，要以 https:// 开头，不能带 ? 或 #',
+      '中转站地址无效：须以 https:// 开头，且不可包含 ? 或 #',
     ),
   );
   it.each([
@@ -218,19 +218,19 @@ describe('relay boundary', () => {
             new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }),
         })[method](method === 'generate' ? request() : { image: 'synthetic-image' });
       await expect(run('relay', '{"error":"File not found"}')).rejects.toThrow(
-        '中转站没有返回图片：File not found。请检查中转站地址是否完整',
+        '中转站未返回图片：File not found，请检查中转站地址是否完整',
       );
       const error = await run('relay', JSON.stringify({ error: `wrong ${secret}` })).catch(
         (error) => error,
       );
       expect(error.constructor).toBe(Error);
-      expect(error.message).toBe('中转站没有返回图片：wrong [redacted]。请检查中转站地址是否完整');
+      expect(error.message).toBe('中转站未返回图片：wrong [redacted]，请检查中转站地址是否完整');
       expect(Object.keys(error)).toEqual([]);
       await expect(run('relay', '<html>missing</html>')).rejects.toThrow(
         '中转站返回的内容无法识别（HTTP 200，application/json，开头 3c 68 74 6d 6c 3e 6d 69 73 73 69 6e 67 3c 2f 68）',
       );
       await expect(run('official', '{"error":"File not found"}')).rejects.toThrow(
-        'NovelAI 没有返回图片：File not found',
+        'NovelAI 未返回图片：File not found',
       );
       await expect(run('official', '{}')).rejects.toThrow('生成结果不是有效的 ZIP');
       await expect(run('relay', 'PKbroken')).rejects.toThrow(
@@ -264,7 +264,7 @@ describe('relay boundary', () => {
   it('blocks unavailable models and new Vibe encodes, allowing cached encodes', () => {
     const settings = { connection: 'relay', relay: { models: ['nai-diffusion-5-full'] } };
     expect(() => checkRelayRequest(settings, { model: 'nai-diffusion-4-full' })).toThrow(
-      '中转站没有这个模型',
+      '中转站不提供此模型',
     );
     expect(() => checkRelayRequest(settings, { model: 'nai-diffusion-5-full' }, 1)).toThrow(
       '新的 Vibe',
@@ -292,10 +292,12 @@ describe('relay boundary', () => {
           'nai-diffusion-5-full',
         ),
       ),
-    ).rejects.toThrow('中转站没有这个模型');
-    await expect(
-      client(401, JSON.stringify({ error: { message: `wrong ${secret}` } })).models(),
-    ).rejects.toThrow('wrong [redacted]');
+    ).rejects.toThrow('中转站不提供此模型');
+    for (const status of [401, 403]) {
+      await expect(
+        client(status, JSON.stringify({ error: { message: `wrong ${secret}` } })).models(),
+      ).rejects.toThrow('wrong [redacted]');
+    }
     expect(await client(404, '').models()).toBeNull();
     expect(await client(200, '<html>').models()).toBeNull();
   });

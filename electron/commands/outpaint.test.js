@@ -162,8 +162,8 @@ it.each(relayCases)(
       });
       const expanded = await f.call('generate.estimate-outpaint', f.input);
       if (!allowed) {
-        expect(estimate.unavailable).toBe('中转站没有局部重绘用的模型');
-        expect(expanded.whole.unavailable).toBe('中转站没有局部重绘用的模型');
+        expect(estimate.unavailable).toBe('中转站不提供局部重绘所需的模型');
+        expect(expanded.whole.unavailable).toBe('中转站不提供局部重绘所需的模型');
         f.preferences.saveRelay({ baseUrl, models: [INPAINT_MODELS[model]] });
       } else {
         expect(estimate.unavailable).toBeFalsy();
@@ -178,7 +178,7 @@ it.each(relayCases)(
               rect,
             })
           ).unavailable,
-        ).toBe('中转站没有局部重绘用的模型');
+        ).toBe('中转站不提供局部重绘所需的模型');
         f.preferences.saveRelay({ baseUrl, models: [baseModel] });
       }
       for (const [name, args] of [

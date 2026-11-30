@@ -1,7 +1,7 @@
 // @ts-check
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { app, BrowserWindow, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, shell } from 'electron';
 import { createCommands } from './index.js';
 import { startCommandServer } from './transport.js';
 import { agentSetup } from './setup.js';
@@ -31,14 +31,14 @@ export async function installCommandRuntime(options) {
     const deadline = Date.now() + 10000;
     while (!ready.has(sender.id)) {
       if (window.isDestroyed() || Date.now() > deadline)
-        throw new CommandError('app_busy', '工作台还没有准备好，请稍后再试');
+        throw new CommandError('app_busy', '工作台尚未就绪，请稍后重试');
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     await new Promise((resolve, reject) => {
       const id = crypto.randomUUID();
       const timer = setTimeout(() => {
         waiting.delete(id);
-        reject(new CommandError('app_busy', '工作台没有及时完成同步，请稍后再试'));
+        reject(new CommandError('app_busy', '工作台同步超时，请稍后重试'));
       }, 10000);
       waiting.set(id, {
         sender: sender.id,
@@ -58,6 +58,7 @@ export async function installCommandRuntime(options) {
     startupPhase: options.startupPhase,
     preferences: options.preferences,
     network: options.network,
+    isOnline: options.generationBaseUrl ? undefined : () => net.isOnline(),
     fetcher: options.fetcher,
     generationBaseUrl: options.generationBaseUrl,
     directory,
@@ -65,6 +66,25 @@ export async function installCommandRuntime(options) {
     database,
     handlers,
     selectSource: options.selectSource,
+    selectVibeFiles: async (caller) => {
+      const owner = caller.sender && BrowserWindow.fromWebContents(caller.sender);
+      const options = {
+        properties: /** @type {Electron.OpenDialogOptions['properties']} */ ([
+          'openFile',
+          'multiSelections',
+        ]),
+        filters: [
+          {
+            name: 'Vibe 文件和图片',
+            extensions: ['naiv4vibe', 'naiv4vibebundle', 'png', 'jpg', 'jpeg', 'webp'],
+          },
+        ],
+      };
+      const result = owner
+        ? await dialog.showOpenDialog(owner, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? null : result.filePaths;
+    },
     readyLibrary: options.readyLibrary,
     beforeCommand: options.beforeCommand,
     busy: options.busy,
@@ -99,7 +119,7 @@ export async function installCommandRuntime(options) {
       });
       const id = result.imported[0]?.id || result.duplicates[0]?.projectId;
       if (!id)
-        throw new CommandError('invalid_input', result.errors[0]?.error || '图片没有存入图片库');
+        throw new CommandError('invalid_input', result.errors[0]?.error || '图片未存入图片库');
       if (draft) database.saveProjectPrompt(id, draft);
       return /** @type {Project} */ (database.loadProject(id));
     },

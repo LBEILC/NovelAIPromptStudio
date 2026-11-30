@@ -9,7 +9,16 @@ import { POOLS_CHANGED } from '../workbench/RandomBlock';
 
 export const poolChanged = () => window.dispatchEvent(new Event(POOLS_CHANGED));
 
-export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Material) => void }) {
+export function PoolBody({
+  m,
+  onChange,
+  onImport,
+}: {
+  m: Material;
+  onChange: (item: Material) => void;
+  /** 从常用块添加 */
+  onImport?: () => void;
+}) {
   const notify = useNotifications();
   const entries = m.entries || [];
   const total = entries.reduce((n, e) => n + e.chance, 0);
@@ -206,17 +215,21 @@ export function PoolBody({ m, onChange }: { m: Material; onChange: (item: Materi
           />
         </label>
       </div>
-      <div className="mat-acts">
-        <span className="help">
-          在提示词中输入 <code className="mono">__{m.name}__</code>
-          ，或在工作台的块之间点击「随机块」
-        </span>
-        <span className="sp" />
+      <div className="mat-acts wrap">
+        {onImport && (
+          <button className="btn sm" onClick={onImport}>
+            <Icon name="stack-line" />
+            从常用块添加…
+          </button>
+        )}
         <button className="btn sm" onClick={() => setBulk(entries.map((e) => e.text).join('\n'))}>
           <Icon name="edit-line" />
           按文本编辑
         </button>
       </div>
+      <span className="help pool-hint">
+        提示词里写 <code className="mono">__{m.name}__</code>，或在工作台块之间点“随机块”
+      </span>
     </>
   );
 }

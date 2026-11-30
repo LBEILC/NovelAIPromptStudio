@@ -605,7 +605,7 @@ function Canvas({
           {v.parentId ? (
             <VersionSummary diff={delta(v)} />
           ) : (
-            <span className="what">{name(v) === '原图' ? '原图，所有分支从这里开始' : '起点'}</span>
+            <span className="what">{name(v) === '原图' ? '原图，所有分支由此开始' : '起点'}</span>
           )}
         </span>
       </div>
@@ -646,20 +646,18 @@ function Canvas({
         <b>{first.branchName}</b>
         {!small && (
           <span className="help">
-            {parent ? `从${name(parent)}分出` : '从这里开始'} ·{' '}
+            {parent ? `从${name(parent)}分出` : '由此开始'} ·{' '}
             {lane.versions.filter((x) => !x.isStart).length} 版
           </span>
         )}
         {!small && (lane.subs > 0 || lane.hidden > 0) && (
           <button
             className="btn quiet sm map-fold"
-            data-tip={
-              lane.hidden ? '展开从这条分支再分出去的分支' : '把从这条分支再分出去的分支收起来'
-            }
+            data-tip={lane.hidden ? '展开从此分支分出的子分支' : '收起从此分支分出的子分支'}
             onClick={() => toggleFold(first.id)}
           >
             <Icon name={lane.hidden ? 'add-line' : 'subtract-line'} />
-            {lane.hidden ? `还有 ${lane.hidden} 支` : '收起分出去的'}
+            {lane.hidden ? `另有 ${lane.hidden} 个分支` : '收起子分支'}
           </button>
         )}
       </div>
@@ -693,8 +691,8 @@ function Canvas({
           <Icon name="search-line" />
           <input
             value={query}
-            placeholder="找含有某个 Tag 的版本"
-            aria-label="找含有某个 Tag 的版本"
+            placeholder="搜索包含某个 Tag 的版本"
+            aria-label="搜索包含某个 Tag 的版本"
             spellCheck={false}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -711,12 +709,12 @@ function Canvas({
         <span className="sp" />
         <span className="help key-hint">
           {mark ? (
-            <span>按住 {modKey()} 再点一版，和标着的那版对比</span>
+            <span>按住 {modKey()} 点击另一版，与已标记的版本对比</span>
           ) : (
             <>
-              <span>滚轮缩放 · 拖动平移 · 点一版切过去</span>
+              <span>滚轮缩放 · 拖动平移 · 点击版本可切换</span>
               <Kbd keys="Mod" />
-              <span>点两版对比</span>
+              <span>点击两个版本进行对比</span>
             </>
           )}
           <Kbd keys="Esc" />

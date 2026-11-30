@@ -137,7 +137,6 @@ html[data-platform="windows"] .tb .wc { width: calc(100vw - env(titlebar-area-x,
 
 /* 素材：右边一列撑满；段落的预览保留换行 */
 .matp .mat-col { flex: 1 1 0; }
-.mrow-pre .prose-pre { white-space: pre-line; }
 .mat-ex-it img[data-tip] { cursor: pointer; }
 
 /* "加一块"：按钮条比间隙高，没出现时不接指针，免得挡住上下的 Tag */

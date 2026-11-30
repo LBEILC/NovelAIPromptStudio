@@ -110,7 +110,7 @@ export function createChatGPT({
       !(body.expires_in > 0) ||
       !Number.isFinite(Number(body.expires_in))
     )
-      throw authError('invalid_token', 'ChatGPT 令牌响应不完整');
+      throw authError('invalid_token', 'ChatGPT 登录信息不完整，请重新登录');
     return {
       ...old,
       accessToken: body.access_token,
@@ -125,7 +125,7 @@ export function createChatGPT({
     if (preferences.publicSettings().secretStore === 'denied')
       throw new CommandError('secret_denied', SECRET_DENIED_MESSAGE);
     if (!preferences.publicSettings().encryptionAvailable)
-      throw authError('unavailable', '当前系统无法安全加密登录令牌');
+      throw authError('unavailable', '本机无法安全加密登录信息');
     const m = mode(),
       epoch = epochs[m],
       controller = new AbortController();
@@ -174,7 +174,7 @@ export function createChatGPT({
         if (url.searchParams.get('state') !== pkce.state)
           return res
             .writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' })
-            .end('登录状态校验失败，请返回软件重新登录');
+            .end('登录状态验证失败，请返回本软件重新登录');
         if (received) return res.writeHead(409).end();
         received = true;
         receive({ url, res });
@@ -194,7 +194,7 @@ export function createChatGPT({
           try {
             await listen(1457);
           } catch {
-            throw authError('conflict', '端口被占用，请先关掉正在登录的 Codex');
+            throw authError('conflict', '登录所需的端口被占用，请先关闭正在登录的 Codex');
           }
         }
       } else await listen(0);
@@ -257,7 +257,7 @@ export function createChatGPT({
           (old.clientId && old.clientId !== issued) ||
           !params.get('code')
         )
-          throw authError('invalid_token', '登录回调不完整或客户端不匹配');
+          throw authError('invalid_token', '登录信息不完整或客户端不匹配，请重新登录');
         // Retain the issued registration even when exchange fails; never re-register it.
         assertEpoch(m, epoch);
         old = { ...old, clientId: issued };
@@ -287,7 +287,7 @@ export function createChatGPT({
             .split(' ')
             .includes('chatgpt.tokens.use.direct')
         )
-          throw authError('not_eligible', '账号没有授权使用 ChatGPT 套餐额度');
+          throw authError('not_eligible', '此账号未授权使用 ChatGPT 套餐额度');
         const record = tokenRecord(body, {
           ...old,
           sub: claims.sub,
@@ -300,7 +300,7 @@ export function createChatGPT({
         epochs[m]++;
         for (const active of operations[m]) active.abort();
         save(m, record);
-        await respond('已登录，可以回到 NovelAI Prompt Studio');
+        await respond('已登录，可返回 NovelAI Prompt Studio');
         return preferences.publicSettings();
       } catch (error) {
         await respond(error.message);
@@ -462,7 +462,7 @@ export function createChatGPT({
       (r) => r.json(),
     );
     const models = parseModels(body);
-    if (!models.length) throw authError('unavailable', '账号没有可用的 ChatGPT 模型');
+    if (!models.length) throw authError('unavailable', '此账号暂无可用的 ChatGPT 模型');
     if (!get(m).model) save(m, { ...get(m), model: models[0].slug });
     return { models };
   }

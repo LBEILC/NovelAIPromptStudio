@@ -27,12 +27,12 @@ describe('块方式的重复 Tag', () => {
     expect(dups.get(rain.key)!.removable).toBe(true);
     expect(dups.get(rain.key)!.note).toBe('和第 1 块重复');
   });
-  it('同一块里写"这一块前面已经有"，跨节不算', () => {
+  it('同一块里写"本块前面已有"，跨节不算', () => {
     const doc = createPromptDocument(project('rain, street, rain', 'rain, lowres'));
     const entries = documentTags(doc);
     const dups = blockDuplicates(doc, entries);
     expect(dups.size).toBe(1);
-    expect([...dups.values()][0].note).toBe('这一块前面已经有');
+    expect([...dups.values()][0].note).toBe('本块前面已有');
   });
   it('去掉能去掉的，保留第一个和权重不同的', () => {
     const doc = createPromptDocument(project('rain, street, 1.2::rain::, rain, street'));

@@ -138,6 +138,60 @@ it('stores whole blocks, inserts an independent copy, counts successful uses and
   await s.call('material.delete', { id: item.id }, 'ui');
   expect((await s.call('material.list')).items).toEqual([]);
 });
+it('edits only material metadata, keeps trashed examples and copies labels independently of covers', async () => {
+  const { call, database, commands, tabId } = await setup();
+  const { item } = await call('material.save', {
+    tabId,
+    scope: 'base:prompt',
+    block: 0,
+    name: 'Synthetic',
+  });
+  expect(item).not.toHaveProperty('labels');
+  expect(item).not.toHaveProperty('cover');
+  database.materials.used(item.id);
+  const before = database.materials.get(item.id);
+  const image = 'synthetic-material';
+  database.updateProjects([image], { deleted: true });
+  const meta = async (patch: object) =>
+    (await call('material.meta', { id: item.id, ...patch }, 'ui')).item;
+  const labels = ['合成', '测试'];
+  expect(
+    await meta({
+      labels: [' 合成 ', '', ' 测试', '合成', '  '],
+      examples: [image, 'missing', image],
+      cover: image,
+    }),
+  ).toEqual({ ...before, labels, examples: [image], cover: image });
+  for (const invalid of [['字'.repeat(21)], Array.from({ length: 13 }, (_, i) => String(i))])
+    await expect(meta({ labels: invalid })).rejects.toThrow('标签数量或长度超出限制');
+  const copy = (
+    await call('material.update', { id: item.id, asNew: true, text: 'synthetic copy' }, 'ui')
+  ).item;
+  expect(copy).toMatchObject({ labels, examples: [image], uses: 0 });
+  expect(copy).not.toHaveProperty('cover');
+  expect(await meta({ labels: [] })).toEqual({
+    ...before,
+    labels: [],
+    examples: [image],
+    cover: image,
+  });
+  expect(await meta({ cover: 'missing' })).not.toHaveProperty('cover');
+  await meta({ cover: image });
+  expect(await meta({ cover: null })).not.toHaveProperty('cover');
+  await meta({ cover: image });
+  expect(await meta({ examples: [] })).toEqual({ ...before, labels: [], examples: [] });
+  for (const name of [
+    'material.meta',
+    'material.vibes',
+    'vibe.import',
+    'vibe.rename',
+    'vibe.delete',
+  ])
+    expect(await commands.dispatch(name, {}, 'agent')).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' },
+    });
+});
 it('restores characters with negative prompts and unique names', async () => {
   const s = await setup();
   const added = await s.call('character.add', { tabId: s.tabId, name: '合成角色' });
@@ -236,7 +290,7 @@ it('round trips a complete draft between tabs and through a database backup', as
     ),
   ).toMatchObject({
     ok: false,
-    error: { code: 'invalid_input', message: '提示词是空的' },
+    error: { code: 'invalid_input', message: '提示词为空' },
   });
   await call('workbench.editing', { targets: [{ tabId: target, scope: 'base:prompt' }] }, 'ui');
   expect(await commands.dispatch('material.insert', { tabId: target, id }, 'agent')).toMatchObject({
@@ -352,8 +406,8 @@ it('saves complete negative sections and restricts insertion to matching scopes'
     }
     const before = await call('workbench.get', { tabId });
     for (const [id, target, message] of [
-      [negative.id, 'base:prompt', '负面常用块只能插入负面提示词'],
-      [positive.id, scope, '这个常用块只能插入正面提示词'],
+      [negative.id, 'base:prompt', '负面常用块仅可插入负面提示词'],
+      [positive.id, scope, '此常用块仅可插入正面提示词'],
     ]) {
       expect(
         await commands.dispatch('material.insert', { tabId, id, scope: target }, 'agent'),

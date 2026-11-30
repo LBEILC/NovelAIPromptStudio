@@ -1,4 +1,4 @@
-export const RELAY_URL_INVALID = '中转站地址无效，要以 https:// 开头，不能带 ? 或 #';
+export const RELAY_URL_INVALID = '中转站地址无效：须以 https:// 开头，且不可包含 ? 或 #';
 
 export type RelayEndpoints = {
   address: string;

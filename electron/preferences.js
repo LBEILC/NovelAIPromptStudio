@@ -11,13 +11,13 @@ import { DEFAULT_BASE_URL, normalizeBaseUrl } from './translation.js';
 import { CommandError } from './commands/registry.js';
 
 export const SECRET_DENIED_MESSAGE =
-  '钥匙串没有允许本软件读取已保存的密钥。退出并重新打开软件，系统询问时选"始终允许"。';
+  '钥匙串未允许本软件读取已保存的 Key。请退出并重新打开本软件，系统询问时选择「始终允许」';
 const SECRET_MESSAGES = {
-  novelAITokenEncrypted: '已保存的持久令牌无法读取，请在"设置 → NovelAI 账号"里更换。',
-  relayKeyEncrypted: '已保存的中转站 Key 无法读取，请在"设置 → NovelAI 账号"里更换。',
-  aiApiKeyEncrypted: '已保存的 API Key 无法读取，请在"设置 → AI 服务"里重新填写。',
+  novelAITokenEncrypted: '已保存的持久令牌无法读取，请在「设置 → NovelAI 账号」中重新填写',
+  relayKeyEncrypted: '已保存的中转站 Key 无法读取，请在「设置 → NovelAI 账号」中重新填写',
+  aiApiKeyEncrypted: '已保存的 API Key 无法读取，请在「设置 → AI 服务」中重新填写',
   // TODO(design): Confirm the command-side ChatGPT recovery copy.
-  chatGPT: '已保存的 ChatGPT 登录信息无法读取，请在"设置 → AI 服务"里重新登录。',
+  chatGPT: '已保存的 ChatGPT 登录信息无法读取，请在「设置 → AI 服务」中重新登录',
 };
 
 const APPEARANCE_DEFAULTS = Object.freeze({
@@ -69,7 +69,7 @@ function normalizeAssetsDirectory(value, fallback, strict = false) {
   const candidate = String(value || '').trim();
   if (!candidate) return fallback;
   if (candidate.length > 4096 || candidate.includes('\u0000') || !path.isAbsolute(candidate)) {
-    if (strict) throw new Error('资源库位置必须是有效的绝对路径');
+    if (strict) throw new Error('图片存放位置须为有效的完整路径');
     return fallback;
   }
   return path.resolve(candidate);
@@ -79,7 +79,7 @@ function normalizeRecentImageDirectory(value, strict = false) {
   const candidate = String(value || '').trim();
   if (!candidate) return '';
   if (candidate.length > 4096 || candidate.includes('\u0000') || !path.isAbsolute(candidate)) {
-    if (strict) throw new Error('最近图片目录必须是有效的绝对路径');
+    if (strict) throw new Error('最近图片目录须为有效的完整路径');
     return '';
   }
   const resolved = path.resolve(candidate);
@@ -245,7 +245,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
   function saveChatGPTRecord(mode, record) {
     if (!['official', 'codex'].includes(mode)) throw new Error('登录方式无效');
     assertSecretAccess();
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统无法安全加密登录令牌');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('本机无法安全加密登录信息');
     const encrypted = safeStorage.encryptString(JSON.stringify(record)).toString('base64');
     const stored = read();
     stored.chatGPTEncrypted = { ...stored.chatGPTEncrypted, [mode]: encrypted };
@@ -492,7 +492,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
         assertSecretAccess();
         const value = cdk.trim();
         if (value) {
-          if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统无法安全加密 CDK');
+          if (!safeStorage.isEncryptionAvailable()) throw new Error('本机无法安全加密 CDK');
           try {
             stored.mirrorChyanCdkEncrypted = safeStorage.encryptString(value).toString('base64');
           } catch {
@@ -531,7 +531,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
     },
     saveNovelAIToken: (token) => {
       assertSecretAccess();
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统无法安全加密持久令牌');
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('本机无法安全加密持久令牌');
       const stored = read();
       stored.novelAITokenEncrypted = safeStorage.encryptString(token).toString('base64');
       write(stored);
@@ -547,14 +547,14 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
     removeRelay: (id) => {
       const stored = read();
       requireCustom(stored, id);
-      if (id === relaySlot()) throw new CommandError('invalid_input', '先切到别的中转站再删除');
+      if (id === relaySlot()) throw new CommandError('invalid_input', '请先切换到其他中转站再删除');
       delete stored.relaySlots[id];
       write(stored);
       secretCache.delete(`relay:${id}`);
       lastQuotas.delete(id);
     },
     switchRelay: (id) => {
-      if (!relayRecord(id).keyEncrypted) throw new Error('这个中转站还没有保存 Key');
+      if (!relayRecord(id).keyEncrypted) throw new Error('此中转站尚未保存 Key');
       relayKey(id);
       write({ ...read(), relaySlot: id });
     },
@@ -574,7 +574,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
       if (key !== undefined || stored.relaySlots?.[id]?.baseUrl !== baseUrl) lastQuotas.delete(id);
       if (key !== undefined) {
         assertSecretAccess();
-        if (!safeStorage.isEncryptionAvailable()) throw new Error('当前系统无法安全加密 Key');
+        if (!safeStorage.isEncryptionAvailable()) throw new Error('本机无法安全加密 Key');
         record.keyEncrypted = safeStorage.encryptString(key.trim()).toString('base64');
         secretCache.delete(`relay:${id}`);
       }
