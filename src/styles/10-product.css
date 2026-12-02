@@ -409,6 +409,8 @@ html[data-motion="off"] .oba [style*="--i"], html[data-motion="off"] .oba .oba-m
 .blur-eye.btn.icon:hover { background: var(--surface); color: var(--text); }
 .blur-eye.sm.btn.icon { width: var(--ctl-sm); height: var(--ctl-sm); }
 .blur-eye.sm [class^="ri-"] { font-size: var(--icon-sm); }
+/* 内嵌的 data: 缩略图（参考面板）主进程拿不到文件，只能在界面上模糊；放大一点盖住模糊后发虚的边 */
+img[data-blur="inline"] { filter: blur(var(--sp-2)); scale: 1.2; }
 .libp .detail .pic { position: relative; }
 .vframe { position: relative; }
 .stage .canvas { position: relative; }

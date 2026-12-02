@@ -91,6 +91,10 @@ async function entryAndDropChecks(h, files, mode, preferences) {
     await start(files[0]);
     await drop('vibe');
     await check('Vibe 分区添加一个参考', `${draftExpression}.references.vibes.length===1`);
+    // 参考缩略图是内嵌的 data: 图片，曾被当成文件路径取图而加载失败
+    const vibeThumb = `document.querySelector('[data-vrow] .vthumb img')`;
+    await wait(`!!${vibeThumb}?.complete`);
+    await check('参考面板的 Vibe 缩略图加载出图片', `${vibeThumb}.naturalWidth>0`);
     await start(files[0]);
     await check(
       '已有 Vibe 时精确参考分区显示互斥原因',

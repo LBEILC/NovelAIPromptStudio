@@ -193,18 +193,14 @@ export function RefsPane({
       {baseImg ? (
         <div className="vrow base-row" data-enter="fade">
           <span className="vthumb">
-            {baseImg.thumbnail.startsWith('data:') ? (
-              <img src={baseImg.thumbnail} alt="" draggable={false} />
-            ) : (
-              <BlurImg
-                image={baseImg.projectId ? { id: baseImg.projectId } : null}
-                path={baseImg.thumbnail}
-                tab={tab.id}
-                eye={false}
-                alt=""
-                draggable={false}
-              />
-            )}
+            <BlurImg
+              image={baseImg.projectId ? { id: baseImg.projectId } : null}
+              path={baseImg.thumbnail}
+              tab={tab.id}
+              eye={false}
+              alt=""
+              draggable={false}
+            />
           </span>
           <div className="vmain">
             <div className="vh">

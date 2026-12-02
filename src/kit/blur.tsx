@@ -124,7 +124,7 @@ export function nsfwMenu(
 
 type BlurImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
   image: BlurImage;
-  /** 原图或缩略图的文件路径 */
+  /** 原图或缩略图的文件路径，也可以是内嵌的 data: 图片 */
   path: string;
   /** 工作台：按标签页临时显示 */
   tab?: string;
@@ -136,14 +136,18 @@ type BlurImgProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> & {
 /** 代替 <img>：父元素要能定位（眼睛贴在它的中间） */
 export function BlurImg({ image, path, tab, eye = 'md', className, ref, ...rest }: BlurImgProps) {
   const { blurred, reveal: show } = useBlurred(image, tab);
+  // 命令返回的参考缩略图是内嵌的 data: 图片，不是文件，不能走 novelai-media；模糊改用 CSS
+  const inline = path?.startsWith('data:');
   return (
     <>
       <img
         ref={ref}
         {...rest}
         className={`${className ?? ''}${blurred ? ' blurred' : ''}`}
-        src={path ? mediaUrl(path, blurred ? { blur: true } : undefined) : undefined}
-        data-blur={blurred ? '' : undefined}
+        src={
+          inline ? path : path ? mediaUrl(path, blurred ? { blur: true } : undefined) : undefined
+        }
+        data-blur={blurred ? (inline ? 'inline' : '') : undefined}
       />
       {blurred && eye && <BlurEye size={eye} tab={!!tab} onReveal={show} />}
     </>
