@@ -25,6 +25,7 @@ import { onNetworkChange } from '../state/network';
 import { useWorkbenchState } from '../state/workbench';
 import { requestLibraryCheck } from '../settings/libraryCheckRequest';
 import { Confirmation, LegacyMenuItem, LocalImportProgress, studio } from './shared';
+import type { DragState } from '../workbench/dropActions';
 
 export function useAppState() {
   const { appearance } = useAppearance();
@@ -228,7 +229,7 @@ export function useAppState() {
     workbenchFocus,
     setWorkbenchFocus,
   } = useWorkbenchState();
-  const [dragState, setDragState] = useState({ active: false, valid: false });
+  const [dragState, setDragState] = useState<DragState>({ active: false, valid: false });
   const [importProgress, setImportProgress] = useState<LocalImportProgress | null>(null);
   const [archiveImport, setArchiveImport] =
     useState<ComponentProps<typeof ZipImport>['importSession']>(null);
@@ -255,7 +256,7 @@ export function useAppState() {
     pageSwap.some((item) => item.key === key) ? 'visible' : 'hidden';
   const pageClass = (key: string) =>
     `app-page-surface ${pageSwap.some((item) => item.key === key && item.leaving) ? 'leaving' : ''}`;
-  const dropHandlerRef = useRef<((files: DroppedFiles) => void) | null>(null);
+  const dropHandlerRef = useRef<((files: DroppedFiles, zone?: string) => void) | null>(null);
   const annotationTimer = useRef<number | undefined>(undefined);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
   const lastSelectedGroupRef = useRef('');

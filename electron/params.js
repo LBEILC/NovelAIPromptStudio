@@ -7,6 +7,7 @@ import {
   SAMPLERS,
   NOISE_SCHEDULES,
 } from '../src/shared/params.ts';
+import { readPoint } from '../src/shared/positions.ts';
 import { generationModel } from './generation.js';
 import { fingerprintVibe } from './vibes.js';
 
@@ -33,15 +34,17 @@ export function rawParameters(project) {
     return {};
   }
 }
-export function gridCell(center = {}) {
-  const index = (n) =>
-    Math.max(0, Math.min(4, Math.round(((Number.isFinite(n) ? n : 0.5) - 0.1) / 0.2)));
-  return `${'ABCDE'[index(center.x)]}${index(center.y) + 1}`;
-}
-export function gridCenter(cell = 'C3') {
-  return { x: (cell.charCodeAt(0) - 65) * 0.2 + 0.1, y: (Number(cell[1]) - 1) * 0.2 + 0.1 };
-}
 const validNumber = (key, ...values) => values.find((value) => validParameterNumber(key, value));
+export function normalizePromptSize(width, height) {
+  const dimension = (n) => {
+    if (!Number.isFinite(n) || n <= 0) throw new Error('尺寸无效');
+    return Math.min(2048, Math.max(64, Math.round(n / 64) * 64));
+  };
+  if (width * height > 1536 * 2048) throw new Error('面积最大 1536×2048');
+  const size = { width: dimension(width), height: dimension(height) };
+  if (size.width * size.height > 1536 * 2048) throw new Error('面积最大 1536×2048');
+  return size;
+}
 export function normalizeSettings(settings = {}, fallback = {}) {
   const p = { ...fallback, ...settings };
   p.model =
@@ -62,7 +65,10 @@ export function normalizeSettings(settings = {}, fallback = {}) {
     : null;
   p.aiPositions = typeof p.aiPositions === 'boolean' ? p.aiPositions : true;
   p.positions = Object.fromEntries(
-    Object.entries(p.positions || {}).filter(([, cell]) => /^[A-E][1-5]$/.test(cell)),
+    Object.entries(p.positions || {}).flatMap(([id, value]) => {
+      const point = readPoint(value);
+      return point ? [[id, point]] : [];
+    }),
   );
   if (!caps.qualities.includes(p.quality)) p.quality = 'Standard';
   if (!caps.ucPresets.includes(p.uc)) p.uc = 'Heavy';
@@ -129,11 +135,13 @@ export function hydrateParameters(project) {
       (Array.isArray(project.prompt_structure?.characters)
         ? project.prompt_structure.characters
         : []
-      ).flatMap((c, i) =>
-        c && typeof c.id === 'string'
-          ? [[c.id, gridCell(raw.v4_prompt?.caption?.char_captions?.[i]?.centers?.[0] || c.center)]]
-          : [],
-      ),
+      ).flatMap((c, i) => {
+        if (typeof c?.id !== 'string') return [];
+        const point =
+          readPoint(raw.v4_prompt?.caption?.char_captions?.[i]?.centers?.[0]) ??
+          readPoint(c.center);
+        return point ? [[c.id, point]] : [];
+      }),
     ),
   });
   const encodings = Array.isArray(raw.reference_image_multiple) ? raw.reference_image_multiple : [];

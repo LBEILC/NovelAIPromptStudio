@@ -5,6 +5,10 @@ import { buildProjectRequest } from './parameterRequest.js';
 import { estimateGeneration } from './generation.js';
 import { MEDIUM_FIXED, MODEL_CAPS } from '../src/shared/params.ts';
 import { resolveRandomProject } from './randomPrompt.js';
+import { fitGenerationSize } from '../src/shared/generationSize.ts';
+import { hydrateParameters } from './params.js';
+
+export const VARIATION_SETTINGS = { strength: 0.8, noise: 0.1 };
 
 const MAX_AREA = 3145728;
 export const ENHANCE_MAGNITUDES = [
@@ -63,7 +67,7 @@ export function applyEnhancePromptAdd(prompt) {
   const index = prompt.search(/(?:^|\s|[,.:[\]{}、。])text:(?!:)/i);
   return index < 0 ? prompt + addition : prompt.slice(0, index) + addition + prompt.slice(index);
 }
-export function estimateImageOperation(request, subscription, pending = 0) {
+export function estimateImageOperation(request, subscription, pending = 0, count = 1) {
   if (request.action === 'upscale') {
     const price = upscalePrice(request.parameters.width, request.parameters.height);
     return { anlas: price, perImage: price, free: false, count: 1 };
@@ -74,13 +78,32 @@ export function estimateImageOperation(request, subscription, pending = 0) {
       priced.parameters,
       maxEnhanceTargetSize(priced.parameters.width, priced.parameters.height),
     );
-  return estimateGeneration(priced, subscription, 1, pending);
+  return estimateGeneration(priced, subscription, count, pending);
 }
 export async function buildImageOperation(project, sourcePath, operation, library, options = {}) {
   if (operation.kind === 'inpaint')
     return buildInpaint(project, sourcePath, operation, library, options);
   const bytes = await fs.readFile(sourcePath);
   const { width, height } = await sharp(bytes).metadata();
+  if (operation.kind === 'variations') {
+    const draft = hydrateParameters(project);
+    if (!MODEL_CAPS[draft.params.model]?.img2img) throw new Error('此模型不支持生成变体');
+    const { precise } = draft.references;
+    if (draft.params.effort === 'Medium' && precise.length)
+      throw new Error('V5 Medium 搭配精确参考时无法生成变体');
+    const missing = '此图所在版本的参考图已丢失，无法生成变体';
+    if (precise.some((ref) => !ref.thumbnail)) throw new Error(missing);
+    const size = fitGenerationSize(width, height);
+    draft.metadata = { ...draft.metadata, ...size };
+    draft.references = { ...draft.references, base: { path: bytes, ...VARIATION_SETTINGS } };
+    try {
+      return { ...(await buildProjectRequest(draft, library, options)), ...size };
+    } catch (error) {
+      if (error.code === 'ENOENT' || error.message === '参考图没有适用于此模型的编码或原图')
+        throw new Error(missing);
+      throw error;
+    }
+  }
   if (operation.kind === 'upscale') {
     const { record } = resolveRandomProject(
       project,

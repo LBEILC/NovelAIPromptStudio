@@ -286,6 +286,14 @@ async function scenario({ action, value }) {
     }
     db.refreshGeneratedCards();
     await session.call('version.open', { tabId: tab.id, versionId: tip.id });
+  } else if (action === 'agent-queue') {
+    const tabId = session.commands.store.get().activeTabId;
+    if (!tabId) throw Error('请先打开工作台标签页');
+    await session.call('settings.generation.save', { agentQueueControl: true }, 'ui');
+    await session.call('generate.pause', {}, 'agent');
+    const job = await session.call('generate.start', { tabId, count: 1 }, 'ui');
+    await session.call('generate.cancel', { ids: [job.id] }, 'agent');
+    await session.call('generate.resume', {}, 'agent');
   } else if (action === 'agent-ops') {
     // Agent 排三个图片操作（局部重绘、扩图、增强），都进待确认，用来看待确认卡片
     const current = session.commands.store.get();

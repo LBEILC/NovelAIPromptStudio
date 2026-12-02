@@ -1,3 +1,4 @@
+import type { TrashedMaterial, TrashKind } from './materials';
 import type {
   LibraryCacheScope,
   LibraryInspection,
@@ -5,6 +6,7 @@ import type {
 } from './libraryMaintenance';
 import type * as Types from './types';
 import type * as IPC from './ipc';
+import type { GenerationSettings as WorkbenchSettings, CharPoint, GridCell } from './params';
 import type {
   ImageProject,
   WorkbenchSource,
@@ -24,6 +26,10 @@ import type {
   WorkVersion,
   WorkOrigin,
 } from './generation';
+
+type GenerationPatch = Partial<Omit<WorkbenchSettings, 'positions'>> & {
+  positions?: Record<string, CharPoint | GridCell>;
+};
 
 export type CommandErrorCode =
   | 'unsupported'
@@ -115,6 +121,8 @@ export interface BlockInput extends ScopeInput {
 export interface TagInput extends BlockInput {
   index: number;
 }
+/** 填入提示词的几项：基础提示词、负面提示词、角色、生成参数（模型、步数、引导强度、采样器等）、尺寸 */
+export type PromptImportPart = 'prompt' | 'undesired' | 'characters' | 'params' | 'size';
 export interface TabDocument {
   tab: CommandTab;
   document: PromptDocument;
@@ -132,6 +140,7 @@ export interface WorkbenchCommandEvent {
   tabId?: string;
   undoId?: string;
   libraryChanged?: boolean;
+  poolsChanged?: boolean;
   dictionaryChanged?: boolean;
 }
 export interface ProgressTopics {
@@ -299,6 +308,24 @@ export interface CommandDefinitions {
     input: { id: string; block?: number; negative?: boolean; text: string; asNew?: boolean };
     output: { item: import('./materials').Material };
   };
+  /** 素材回收站：新删的在前。Agent 也能读 */
+  'material.trash.list': {
+    input: Record<string, never>;
+    output: { items: TrashedMaterial[] };
+  };
+  /**
+   * 从回收站恢复（素材和 Vibe 都用这一个）。恢复后 id、标签、示例图片、用过次数都不变，排在原来的位置。
+   * 随机池恢复时名字已被占用：自动加编号，renamedFrom 是原来的名字。Agent 也能用。
+   */
+  'material.restore': {
+    input: { ids: string[] };
+    output: { items: { id: string; kind: TrashKind; name: string; renamedFrom?: string }[] };
+  };
+  /** 永久删除回收站里的几项；不给 ids 是清空素材回收站。只给界面用 */
+  'material.trash.delete-permanently': {
+    input: { ids?: string[] };
+    output: { deleted: number };
+  };
   'material.delete': { input: { id: string }; output: Record<string, never> };
 
   'workbench.new': {
@@ -306,7 +333,7 @@ export interface CommandDefinitions {
       name?: string;
       width?: number;
       height?: number;
-      params?: Partial<import('./params').GenerationSettings>;
+      params?: GenerationPatch;
     };
     output: TabDocument;
   };
@@ -375,7 +402,7 @@ export interface CommandDefinitions {
    */
   'params.set': {
     input: TabInput & {
-      patch: Partial<import('./params').GenerationSettings>;
+      patch: GenerationPatch;
       dropReferences?: boolean;
     };
     output: TabDocument & { notes: string[] };
@@ -535,8 +562,10 @@ export interface CommandDefinitions {
   };
   'generate.estimate-op': {
     input: TabInput & {
-      op: 'upscale' | 'enhance';
+      op: 'upscale' | 'enhance' | 'variations';
       imageId: string;
+      /** 变体的张数（默认 3）；每张一次单图请求，估价按张逐次判定免费资格 */
+      count?: number;
       magnitude?: 1 | 2 | 3 | 4 | 5;
       scale?: import('./generation').EnhanceScale;
       /** 增强用的步数；不传则用源图那一版的步数 */
@@ -564,6 +593,11 @@ export interface CommandDefinitions {
       /** 增强用的步数；不传则用源图那一版的步数 */
       steps?: number;
     };
+    output: import('./generation').GenerationJob;
+  };
+  /** 变体（doc/design.md 2.52）：以所选图为底图、源图那一版的提示词和参数，拆成 count 次单图图生图 */
+  'generate.variations': {
+    input: TabInput & { imageId: string; count: number };
     output: import('./generation').GenerationJob;
   };
   'generate.estimate': {
@@ -1027,6 +1061,15 @@ export interface CommandDefinitions {
     output: { project: ImageProject; revision: number };
   };
   'prompt.set': { input: ScopeInput & { text: string }; output: TabDocument };
+  /**
+   * 从一张图片读出提示词，按勾选的几项填入标签页（工作台拖图「填入提示词」，doc/design.md 2.14）：
+   * 勾了的整项替换，没勾的不动；角色是整组替换。一次改动一个 undoId，交给 workbench.undo 撤销。
+   * params 换了模型、要去掉新模型没有的参考时，没带 dropReferences 报 needs_confirm（同 params.set）。
+   */
+  'prompt.import': {
+    input: TabInput & { path: string; parts: PromptImportPart[]; dropReferences?: boolean };
+    output: TabDocument & { undoId: string; notes: string[] };
+  };
   'block.set-text': { input: BlockInput & { text: string }; output: TabDocument };
   'block.set-type': { input: BlockInput & { type: 'tags' | 'paragraph' }; output: TabDocument };
   'tag.add': { input: BlockInput & { text: string; before?: number }; output: TabDocument };

@@ -37,6 +37,7 @@ const OP_NAME: Record<ImageOperation['kind'], string> = {
   inpaint: '局部重绘',
   outpaint: '扩图',
   director: '导演工具',
+  variations: '变体',
 };
 /** 去背景一版三张（2.49）：按返回顺序是抠图、补全、混合 */
 const VARIANT: Record<string, string> = {
@@ -70,7 +71,9 @@ const opTip = (o: ImageOperation) =>
           ? outpaintTip(o)
           : o.kind === 'director'
             ? `导演工具 · ${DIRECTOR_TOOL[o.tool || ''] || ''}${o.sent ? ` · 发送尺寸 ${o.sent.width} × ${o.sent.height}` : ''}`
-            : `按底图生成 · 强度 ${n2(o.strength)} · 噪声 ${n2(o.noise)}`;
+            : o.kind === 'variations'
+              ? `以上一版的一张图为底图生成的相似图 · 强度 ${n2(o.strength ?? 0.8)} · 噪声 ${n2(o.noise ?? 0.1)}`
+              : `按底图生成 · 强度 ${n2(o.strength)} · 噪声 ${n2(o.noise)}`;
 
 export function Versions({ tab, before }: { tab: CommandTab; before?: () => Promise<void> }) {
   const {
@@ -428,6 +431,8 @@ export function Versions({ tab, before }: { tab: CommandTab; before?: () => Prom
                 ) : (
                   <VersionSummary diff={delta(v)} lead="重绘提示词 " />
                 )
+              ) : v.operation?.kind === 'variations' && delta(v).empty ? (
+                <span className="what">提示词和参数与上一版相同</span>
               ) : v.operation?.kind === 'upscale' ||
                 v.operation?.kind === 'enhance' ||
                 v.operation?.kind === 'director' ? (

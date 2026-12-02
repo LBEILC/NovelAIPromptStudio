@@ -108,22 +108,30 @@ async function runGenerationChecks({
       requests.length === 3 && requests.every((request) => !JSON.stringify(request).includes('__'))
     );
   });
+  const exactModels = generationService.state.models;
+  const alias = 'nai-diffusion-5-full【2K】';
+  generationService.state.models = [alias];
   await check(
-    '中转站命令完成连接测试、生成和切回官方',
+    '仅提供别名的中转站完成连接测试、生成和切回官方',
     `(async () => {
     const call = async (name, input = {}) => { const r = await window.studio.invoke(name,input); if(!r.ok) throw Error(r.error.message); return r.data; };
     await call('account.relay.save', {baseUrl: ${JSON.stringify(generationService.url)}, key:'acceptance-token'});
     await call('account.connection.save', {connection:'relay'});
     const test = await call('account.relay.test');
-    const opened = await call('workbench.new', {});
+    const opened = await call('workbench.new', {params:{model:'nai-diffusion-5-full'}});
     const estimate = await call('generate.estimate', {tabId:opened.tab.id, count:1});
     const job = await call('generate.start', {tabId:opened.tab.id, count:1});
     let state;
     do { await new Promise(r=>setTimeout(r,30)); state=(await call('generate.status',{id:job.id})).jobs[0]; } while(['queued','generating'].includes(state.state));
     await call('account.connection.save', {connection:'official'});
-    return test.ok && estimate.relay && state.state==='completed' && (await call('account.get')).settings.connection==='official';
+    return test.ok && test.models.includes('nai-diffusion-5-full') && estimate.relay && state.state==='completed' && (await call('account.get')).settings.connection==='official';
   })()`,
   );
+  await check(
+    '中转站收到列表中的远端模型名',
+    () => generationService.state.requests.at(-1)?.model === alias,
+  );
+  generationService.state.models = exactModels;
 
   await check(
     '网络接口返回默认系统模式',
@@ -213,7 +221,7 @@ async function runGenerationChecks({
   );
   await click('工作台', 'document.querySelector(".tb")');
   doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await h.key('i', process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
   await wait(
     `(async()=>{const list=(await window.studio.invoke('workbench.list',{})).data;if(!list.activeTabId)return false;const current=(await window.studio.invoke('workbench.get',{tabId:list.activeTabId})).data;return current.tab.source.path===${JSON.stringify(files[0])}&&document.querySelector('.wb-body')?.dataset.projectId===current.tab.project.id&&document.querySelector('[data-tab="'+list.activeTabId+'"]')?.getAttribute('aria-selected')==='true'&&!document.querySelector('.app-page-surface.leaving')&&!!document.querySelector('.doc')})()`,
     '新生成夹具打开完成后再进入设置',
@@ -1268,6 +1276,6 @@ async function runGenerationChecks({
   );
   await h.screenshot('057-clipboard-original-restored');
   await relayChecks({ h, generationService });
-  await inpaintChecks({ h, database, preferences });
+  await inpaintChecks({ h, database, preferences, doubles, mode });
   await outpaintChecks({ h, database, generationService });
 }

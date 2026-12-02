@@ -25,7 +25,7 @@ import { originGone, originMenu, trashImage } from './original';
 import { useSharedTrash } from '../shell/SharedTrash';
 import { ImageOps, draftSteps } from './ImageOps';
 import { DIRECTOR_TOOLS, DirectorOps } from './DirectorOps';
-import { Inpaint, inpaintDrawn, rerunInpaint } from './Inpaint';
+import { Inpaint, inpaintDrawn, moveInpaint, rerunInpaint } from './Inpaint';
 import { Outpaint, outpaintDrawn } from './Outpaint';
 import { CompareHost, closeCompare, openCompare } from './Compare';
 import { PickHost, closePick } from './Pick';
@@ -44,6 +44,8 @@ export interface ImageProps {
   onRevealVibe: (vibe: Vibe) => void;
   /** 1.4：有参考页签时，点 Vibe 小块切到"参考"并高亮这一个（第几个 Vibe） */
   onShowReference?: (index: number) => void;
+  /** 没有令牌时空白作品的舞台下面引导去设置（2.26a） */
+  onConfigure?: () => void;
 }
 const midEll = (s: string, max: number) =>
   s.length <= max
@@ -75,7 +77,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
   const [viewer, setViewer] = useState<number | null>(null);
   const [menu, setMenu] = useState<[number, number] | null>(null);
   const [vibe, setVibe] = useState<number | null>(null);
-  const [op, setOp] = useState<'' | 'upscale' | 'enhance' | 'director'>('');
+  const [op, setOp] = useState<'' | 'upscale' | 'enhance' | 'variations' | 'director'>('');
   // 导演工具浮层里选中的工具；右键子菜单带着选好的工具打开（2.49）
   const [dirTool, setDirTool] = useState<DirectorTool>('lineart');
   // 局部重绘（1.8.1）：编辑层开在哪个标签页的哪张图上
@@ -85,6 +87,8 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
   // 覆盖层属于这个标签页（doc/design.md 2.11）：换标签页、切到别的页面就关。
   // 重绘和扩图先收起，回到这个标签页时涂过、拉过边的再打开；什么都没动的就不回来了
   const parked = useRef(new Map<string, { kind: 'inpaint' | 'outpaint'; at: EditorAt }>());
+  // 每个作品原图那一版上次看到的图片 ID：原图自动存入图片库后 ID 会变
+  const roots = useRef(new Map<string, string>());
   useLeave(viewer != null, () => setViewer(null), tab.id);
   useLeave(
     !!inpaint,
@@ -127,6 +131,13 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
     let live = true;
     void readVersions(tab.id)
       .then(async (r) => {
+        // 从磁盘或剪贴板打开的原图第一次生成时自动存入图片库，原图那一版换成图片库里的 ID：留在原图上的框和涂抹跟过去
+        const root = r.versions.find((x) => !x.parentId);
+        if (root) {
+          const was = roots.current.get(root.id);
+          if (was && was !== root.project.id) moveInpaint(tab.id, was, root.project.id);
+          roots.current.set(root.id, root.project.id);
+        }
         const v = r.versions.find((x) => x.id === tab.versionId) || r.versions[0];
         if (!v) return;
         const list = await Promise.all(
@@ -271,13 +282,27 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
   // 放大、增强（1.8）：有令牌、这一张有版本时才有
   const canOp = !!version && !!stageId && !gone && !blank && !allTrashed;
   const stageNsfw = useNsfwState(image);
-  const openEditor = (id: string, set: typeof setInpaint) =>
+  // 右侧提示词（局部重绘用的就是它）是空的：没有元数据的图片打开后常这样，重绘时只提醒
+  const structure = image?.prompt_structure;
+  const emptyPrompt =
+    !!image &&
+    ![
+      structure?.base_prompt_raw ?? image.metadata?.prompt_raw,
+      ...(structure?.characters || []).map((c) => c.prompt_raw),
+    ].some((x) => x?.trim());
+  // 从磁盘或剪贴板打开、还没存入图片库的原图在图片库里查不到，直接用舞台上这张；
+  // 点"重绘""扩图"排队时原图才自动存入图片库（2.35），打开、取消编辑层都不存
+  const openEditor = (id: string, set: typeof setInpaint) => {
+    const here = members.find((m) => m.id === id);
     void invokeUI('library.get', { id })
-      .then(
-        (r) =>
-          r.project && set({ tabId: tab.id, id, path: r.project.image_path, image: r.project }),
-      )
+      .then((r) => r.project)
+      .catch((e) => {
+        if (here?.image_path) return here;
+        throw e;
+      })
+      .then((x) => x && set({ tabId: tab.id, id, path: x.image_path, image: x }))
       .catch((e) => notify({ text: (e as Error).message, tone: 'error' }));
+  };
   const openInpaint = (id: string) => openEditor(id, setInpaint);
   const openOutpaint = (id: string) => openEditor(id, setOutpaint);
   // 局部重绘生成的那一版：舞台下面多"再来一次"和"和修之前对比"
@@ -310,6 +335,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
             ? ([
                 { label: '放大…', icon: 'expand-diagonal-line', onSelect: () => setOp('upscale') },
                 { label: '增强…', icon: 'magic-line', onSelect: () => setOp('enhance') },
+                { label: '生成变体…', icon: 'stack-line', onSelect: () => setOp('variations') },
                 { label: '局部重绘…', icon: 'brush-line', onSelect: () => openInpaint(stageId) },
                 {
                   label: '扩图…',
@@ -401,6 +427,14 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
             <div key={key} className={`canvas-blank ${leaving ? 'leaving' : ''}`} data-enter="fade">
               <img src={blankSrc} alt="" draggable={false} />
               <span>{blankText}</span>
+              {!gone && !generation.settings.hasToken && p.onConfigure && (
+                <p className="blank-setup">
+                  生成前需要在设置中填写 NovelAI 令牌或中转站
+                  <button className="btn quiet sm" onClick={p.onConfigure}>
+                    前往设置
+                  </button>
+                </p>
+              )}
             </div>
           ) : allTrashed && !leaving ? (
             <div key={key} className="canvas-empty" data-enter="fade">
@@ -710,6 +744,7 @@ export function WorkbenchImage({ tab, dir = 0, ...p }: ImageProps) {
         imageId={inpaint?.id || ''}
         path={inpaint?.path || ''}
         image={inpaint?.image}
+        emptyPrompt={emptyPrompt}
         onClose={() => setInpaint(null)}
       />
       <Outpaint

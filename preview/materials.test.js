@@ -28,6 +28,15 @@ it('seeds material metadata and imports a demo image through the real Vibe libra
     );
     await session.call('vibe.delete', { id });
     expect(session.database.vibeLibrary.get(id)).toBeNull();
+    const {
+      items: [vibe, pool],
+    } = await session.call('material.trash.list');
+    expect(vibe).toMatchObject({ id, kind: 'vibe', deletedBy: 'ui' });
+    expect(pool).toMatchObject({ kind: 'pool', name: '旧版服饰池', deletedBy: 'agent' });
+    expect(session.database.materials.getAny(pool.id)).toEqual(pool.material);
+    await session.call('material.restore', { ids: [id, pool.id] }, 'agent');
+    expect(session.database.materials.get(pool.id)).toEqual(pool.material);
+    expect(session.database.vibeLibrary.get(id).type).toBe('image');
   } finally {
     await session?.close();
     await services.close();

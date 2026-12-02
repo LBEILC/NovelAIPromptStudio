@@ -1,48 +1,72 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { resolveManagedAsset } from './assetFiles.js';
+import fs from 'node:fs/promises';
+import {
+  assetReferences,
+  checkedManagedPath,
+  chunkSize,
+  deletionGroups,
+  filesOf,
+  yieldToIO,
+} from './trashAssets.js';
 import { deleteLibraryImages } from './deleteLibraryImages.js';
 import { localDay } from './usage.js';
 
-const identity = (file) =>
-  process.platform === 'win32' ? path.resolve(file).toLowerCase() : path.resolve(file);
-
-export function trashSize(database, assetsDirectory) {
+export async function trashSize(database, assetsDirectory) {
   const projects = database.loadTrashSummary();
-  const files = new Set(),
-    deleted = [];
+  if (!projects.length) return { count: 0, bytes: 0, sizeKnown: true };
+  const refs = await assetReferences(database, assetsDirectory);
   let bytes = 0,
     sizeKnown = true;
-  for (const project of projects) {
-    // Simulate deletion order so two trash records sharing a file count it once,
-    // while references from a surviving work or library record keep it excluded.
-    const retained = new Set(
-      [...database.versions.retainedPaths(project.id, deleted)].map(identity),
-    );
-    let valid = true;
-    for (const file of new Set([project.thumbnail_path, project.image_path].filter(Boolean))) {
-      if (retained.has(identity(file))) continue;
+  const counted = new Set();
+  async function measure(row) {
+    for (const file of filesOf(row)) {
+      const key = refs.keyOf(file);
+      if (refs.counts.get(key) > 1 || counted.has(key)) continue;
       try {
-        resolveManagedAsset(assetsDirectory, file);
-        if (files.has(identity(file))) continue;
-        const stat = fs.statSync(file);
-        if (!stat.isFile()) throw new Error('资源不是文件');
-        files.add(identity(file));
+        const stat = await fs.stat(await checkedManagedPath(assetsDirectory, file));
+        if (!stat.isFile()) throw Error('资源不是文件');
+        counted.add(key);
         bytes += stat.size;
       } catch (error) {
-        if (error.code !== 'ENOENT') {
-          sizeKnown = false;
-          valid = false;
-          break;
-        }
+        if (error.code === 'ENOENT') continue;
+        sizeKnown = false;
+        return false;
       }
     }
-    if (valid) deleted.push(project.id);
+    return true;
+  }
+  for (let i = 0; i < projects.length; i += chunkSize) {
+    await yieldToIO();
+    const rows = projects.slice(i, i + chunkSize).map((row) => refs.projects.get(row.id));
+    for (const group of deletionGroups(rows, refs)) {
+      const valid = await Promise.all(group.map(measure));
+      group.forEach((row, index) => {
+        if (valid[index]) refs.release(row);
+      });
+    }
   }
   return { bytes, count: projects.length, sizeKnown };
 }
 
-export function createTrashMaintenance({ services, emit = () => {}, now = () => new Date() }) {
+export async function trashSummary(database) {
+  const projects = database.loadTrashSummary();
+  let totalBytes = 0;
+  for (let i = 0; i < projects.length; i += chunkSize) {
+    // This legacy total includes both fields of every record, including duplicates.
+    const files = projects.slice(i, i + chunkSize).flatMap((p) => [p.image_path, p.thumbnail_path]);
+    const stats = await Promise.all(files.map((file) => fs.stat(file).catch(() => null)));
+    if (stats.some((stat) => !stat))
+      return { ok: true, projects, count: projects.length, totalBytes: null };
+    for (const stat of stats) totalBytes += stat.size;
+  }
+  return { ok: true, projects, count: projects.length, totalBytes };
+}
+
+export function createTrashMaintenance({
+  services,
+  emit = () => {},
+  now = () => new Date(),
+  exclusive = (action) => action(),
+}) {
   const { database, preferences } = services;
   let timer, running, lastDay;
   const assets = () =>
@@ -64,7 +88,7 @@ export function createTrashMaintenance({ services, emit = () => {}, now = () => 
     }
     const result = services.handlers?.['trash.delete-permanently']
       ? await services.handlers['trash.delete-permanently']({ ids }, { source: 'ui' })
-      : deleteLibraryImages(database, assets(), ids);
+      : await deleteLibraryImages(database, assets(), ids);
     if (result.ok === false || result.results.failed.length) return result;
     lastDay = day;
     if (result.results.success.length) emit({ libraryChanged: true });
@@ -72,7 +96,7 @@ export function createTrashMaintenance({ services, emit = () => {}, now = () => 
   }
   const run = () =>
     running ||
-    (running = sweep().finally(() => {
+    (running = exclusive(sweep).finally(() => {
       running = null;
     }));
   return {

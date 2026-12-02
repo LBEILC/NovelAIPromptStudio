@@ -1,7 +1,7 @@
 import { imageMenuCopy190 } from './release190.js';
 import { notificationClearance } from './interactionCorrections.js';
 import { pick186Checks } from './pick186.js';
-import { randomBlockUI } from './release186.js';
+import { commandFor, randomBlockUI } from './release186.js';
 import { textEditingChecks, automaticAndVibeChecks } from './workbenchText.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -9,6 +9,154 @@ import { clipboard, nativeImage } from 'electron';
 import { createWorkbenchFixtures, workbenchRaw, workbenchNegative } from './workbenchFixtures.js';
 import { settleElements } from './layout.js';
 import { withWorkbenchState, sessionExpression, draftExpression } from './workbenchState.js';
+
+async function entryAndDropChecks(h, files, mode, preferences) {
+  const { evaluate, click, wait, check } = h;
+  const call = commandFor(h);
+  if (!path.resolve(preferences.filePath).startsWith(path.resolve(mode.root) + path.sep))
+    throw Error('工作台账号夹具仅限临时 Profile');
+  const saved = JSON.parse(await fs.readFile(preferences.filePath, 'utf8'));
+  const settings = { ...saved, generationConnection: 'official' };
+  delete settings.novelAITokenEncrypted;
+  await fs.writeFile(preferences.filePath, JSON.stringify(settings));
+  try {
+    await call('settings.generation.save');
+    const count = 'document.querySelectorAll(".tabs [data-tab]").length';
+    await check(
+      '空工作台按顺序提供四个打开或新建入口',
+      `!!document.querySelector('.empty [data-feature="new-blank-empty"]') &&
+      [...document.querySelectorAll('.pages .empty .acts button')].map(b=>b.textContent.trim()).join('|')==='打开图片|新建空白作品|从图片库打开|从剪贴板打开'`,
+    );
+    await click('新建空白作品', 'document.querySelector(".empty")');
+    await check(
+      '无令牌也能新建空白作品并看到设置入口',
+      `${count}===1 && document.querySelector('.canvas-blank .blank-setup')?.textContent.includes('前往设置')`,
+    );
+    await click('前往设置', 'document.querySelector(".blank-setup")');
+    await check(
+      '空白作品的设置入口打开 NovelAI 账号',
+      `document.querySelector('[aria-label="设置分类"] [aria-current="page"]')?.textContent.trim()==='NovelAI 账号'`,
+    );
+    await click('工作台', 'document.querySelector(".tb")');
+    await check(
+      '无令牌时加号的操作名称是新建空白作品',
+      `document.querySelector('.tab.add')?.getAttribute('aria-label')==='新建空白作品'`,
+    );
+    await evaluate('document.querySelector(".tab.add").click()');
+    await check(
+      '无令牌时点击加号增加一个空白标签页',
+      `${count}===2 && ${draftExpression}?.blank===true`,
+    );
+
+    await call('account.save', { token: 'acceptance-token' });
+    const { activeTabId: tabId } = await call('workbench.list');
+    await call('params.set', { tabId, patch: { model: 'nai-diffusion-4-5-full' } });
+    // CDP supplies disk-backed Files so the production preload can resolve their paths.
+    await evaluate(
+      `(()=>{const input=document.createElement('input');input.type='file';input.multiple=true;input.hidden=true;input.id='workbench-drop-files';document.body.append(input)})()`,
+    );
+    const cdp = h.window.webContents.debugger;
+    await cdp.sendCommand('DOM.enable');
+    const { root } = await cdp.sendCommand('DOM.getDocument');
+    const { nodeId } = await cdp.sendCommand('DOM.querySelector', {
+      nodeId: root.nodeId,
+      selector: '#workbench-drop-files',
+    });
+    const dispatch = (selector, types) =>
+      evaluate(`(()=>{
+      const target=document.querySelector(${JSON.stringify(selector)});
+      const data=new DataTransfer();
+      for(const file of document.querySelector('#workbench-drop-files').files) data.items.add(file);
+      for(const type of ${JSON.stringify(types)}) target.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:data}));
+    })()`);
+    const start = async (...paths) => {
+      await cdp.sendCommand('DOM.setFileInputFiles', { nodeId, files: paths });
+      await dispatch('.wb-body', ['dragenter', 'dragover']);
+      await wait('!!document.querySelector(".wb-drop")');
+    };
+    const drop = (zone) => dispatch(`.wb-drop [data-drop-zone="${zone}"]`, ['dragover', 'drop']);
+    const disabled = (zone, reason) =>
+      `document.querySelector('.wb-drop [data-drop-zone="${zone}"][aria-disabled="true"]')?.textContent.includes(${JSON.stringify(reason)})`;
+    await start(files[0]);
+    await check(
+      '单张图片在空参考的 V4.5 Full 工作台可用全部五个分区',
+      `(()=>{const zones=[...document.querySelectorAll('.wb-drop [data-drop-zone]')];return zones.map(z=>z.dataset.dropZone).join('|')==='new|prompt|base|vibe|precise' && zones.every(z=>!z.hasAttribute('aria-disabled'))})()`,
+    );
+    await drop('base');
+    await wait(`!!${draftExpression}?.references.base`);
+    await check(
+      '底图分区设置当前作品的底图并打开参考页签',
+      `${sessionExpression}.activeTabId===${JSON.stringify(tabId)} && !!${draftExpression}.references.base && !!document.querySelector('[data-feature="tab-refs"][aria-selected=true]')`,
+    );
+    await start(files[0]);
+    await drop('vibe');
+    await check('Vibe 分区添加一个参考', `${draftExpression}.references.vibes.length===1`);
+    await start(files[0]);
+    await check(
+      '已有 Vibe 时精确参考分区显示互斥原因',
+      disabled('precise', '不可与 Vibe 同时使用'),
+    );
+    const before = await evaluate(`${draftExpression}.metadata.prompt_raw`);
+    await drop('prompt');
+    await check(
+      '提示词分区打开填入对话框',
+      '!!document.querySelector("[data-dialog=prompt-import]")',
+    );
+    await wait(
+      '!!document.querySelector("[data-action=prompt-import-apply]:not([aria-disabled=true])")',
+    );
+    await evaluate('document.querySelector("[data-action=prompt-import-apply]").click()');
+    const toast = `[...document.querySelectorAll('.toast:not(.leaving)')].find(t=>t.textContent.includes('已填入'))`;
+    await wait(`${draftExpression}.metadata.prompt_raw===${JSON.stringify(workbenchRaw)}`);
+    await check(
+      '填入后基础提示词来自拖入的图片，通知提供撤销',
+      `${draftExpression}.metadata.prompt_raw===${JSON.stringify(workbenchRaw)} && (${toast})?.textContent.includes('撤销')`,
+    );
+    await click('撤销', toast);
+    await check(
+      '通知撤销恢复填入前的基础提示词',
+      `${draftExpression}.metadata.prompt_raw===${JSON.stringify(before)}`,
+    );
+
+    await call('params.set', {
+      tabId,
+      patch: { model: 'nai-diffusion-5-full' },
+      dropReferences: true,
+    });
+    const refs = await evaluate(`${draftExpression}.references`);
+    await start(files[0]);
+    await check('V5 Full 的 Vibe 分区显示模型限制', disabled('vibe', '不支持 Vibe'));
+    await drop('vibe');
+    await check(
+      '落在禁用的 Vibe 分区时保留参考并提示原因',
+      `JSON.stringify(${draftExpression}.references)===${JSON.stringify(JSON.stringify(refs))} && [...document.querySelectorAll('.toast:not(.leaving)')].some(t=>t.textContent.includes('不支持 Vibe'))`,
+    );
+    await start(files[0], files[1]);
+    await check(
+      '同时拖两张图时禁用填入提示词和底图',
+      `${disabled('prompt', '只能从一张图片填入')} && ${disabled('base', '底图只能用一张图片')}`,
+    );
+    await dispatch('.wb-body', ['dragleave']);
+    await wait('!document.querySelector(".wb-drop")');
+    await start(files[0]);
+    await drop('new');
+    await check(
+      '新建作品分区把拖入的图打开为一个新标签页',
+      `${count}===3 && ${draftExpression}.image_path===${JSON.stringify(files[0])}`,
+    );
+    await evaluate('document.querySelector("#workbench-drop-files").remove()');
+    for (const { id } of (await call('workbench.list')).tabs)
+      await call('workbench.close', { tabId: id });
+  } finally {
+    const current = JSON.parse(await fs.readFile(preferences.filePath, 'utf8'));
+    for (const key of ['novelAITokenEncrypted', 'generationConnection']) {
+      if (key in saved) current[key] = saved[key];
+      else delete current[key];
+    }
+    await fs.writeFile(preferences.filePath, JSON.stringify(current));
+    await call('settings.generation.save');
+  }
+}
 
 export async function workbenchChecks({ h, mode, doubles, database, preferences }) {
   h = withWorkbenchState(h);
@@ -52,7 +200,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
       await click('关闭', 'document.querySelector("[role=dialog]:not(.leaving *)")');
     await wait('!document.querySelector(".tabs [data-tab]")');
     doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-    await click('打开图片', 'document.querySelector(".tb")');
+    await click('打开图片', 'document.querySelector(".empty")');
     await wait('!!document.querySelector(".blk[data-block]")');
   };
   const reset = async () => {
@@ -95,20 +243,20 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
       buttons: type === 'mouseReleased' ? 0 : 1,
       clickCount: 1,
     });
-  const drag = async (source, target) => {
-    const center = async (selector) => {
+  const drag = async (source, target, targetX = 0.5) => {
+    const point = async (selector, xFraction) => {
       await e(`(${selector}).scrollIntoView({block:'nearest',inline:'nearest'})`);
       await settleElements(h, `[${selector}]`);
       return e(
-        `(()=>{const n=${selector};n.scrollIntoView({block:'nearest',inline:'nearest'});const r=(n.matches('.tabs [data-tab]')?n.querySelector('img'):n).getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`,
+        `(()=>{const n=${selector};n.scrollIntoView({block:'nearest',inline:'nearest'});const r=(n.matches('.tabs [data-tab]')?n.querySelector('img'):n).getBoundingClientRect();return {x:r.x+r.width*${xFraction},y:r.y+r.height/2}})()`,
       );
     };
-    const from = await center(source);
+    const from = await point(source, 0.5);
     await pointer('mouseMoved', from.x, from.y);
     await pointer('mousePressed', from.x, from.y);
     await pointer('mouseMoved', from.x + 10, from.y + 2);
     await e('new Promise(resolve=>requestAnimationFrame(resolve))');
-    const to = await center(target);
+    const to = await point(target, targetX);
     await pointer('mouseMoved', to.x, to.y);
     await e('new Promise(resolve=>requestAnimationFrame(resolve))');
     await pointer('mouseReleased', to.x, to.y);
@@ -123,8 +271,9 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     '!!document.querySelector(".pages .empty") && document.body.innerText.includes("将 NovelAI 图片拖到此处")',
   );
   await shot('empty');
+  await entryAndDropChecks(h, files, mode, preferences);
   doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await click('打开图片', 'document.querySelector(".empty")');
   await wait('document.querySelectorAll(".blk[data-block]").length===4');
   await e(
     `(()=>{const tab=document.querySelector('.tabs [data-tab]');window.__middlePrevented=!tab.dispatchEvent(new MouseEvent('mousedown',{button:1,bubbles:true,cancelable:true}));tab.dispatchEvent(new MouseEvent('auxclick',{button:1,bubbles:true,cancelable:true}))})()`,
@@ -137,7 +286,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     'once',
   );
   doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await click('打开图片', 'document.querySelector(".empty")');
   await wait('document.querySelectorAll(".blk[data-block]").length===4');
   await e(
     `document.querySelector('.tabs [data-tab]').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }))`,
@@ -150,7 +299,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     'once',
   );
   doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await click('打开图片', 'document.querySelector(".empty")');
   await wait('document.querySelectorAll(".blk[data-block]").length===4');
   await check(
     '无角色时节标题为提示词，顶部包含编辑方式、搜索、显示、翻译与复制',
@@ -361,6 +510,31 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     `${raw}.includes('glass window, soft light, 1.25::blue hair') && ${raw}.includes(${JSON.stringify(workbenchRaw.split('\n\n')[1])})`,
   );
   await reset();
+  const positiveTags = `document.querySelectorAll('[data-wb-scope="base:prompt"] [data-tag-key]')`;
+  const negativeTags = `document.querySelectorAll('[data-wb-scope="base:undesired"] [data-tag-key]')`;
+  const notices = '[...document.querySelectorAll(".toast:not(.leaving)")]';
+  await drag(`${positiveTags}[1]`, `${positiveTags}[0]`, 0.25);
+  await check(
+    '基础正面内拖动换位后不发移动通知',
+    `${draft}.metadata.prompt_raw.startsWith('red coat, 1.25::blue hair') &&
+      !${notices}.some(n=>n.textContent.includes('已移到'))`,
+  );
+  await reset();
+  const moveNotice = `${notices}.find(n=>n.textContent.includes('已移到负面提示词'))`;
+  await drag(`${positiveTags}[1]`, `${negativeTags}[1]`, 0.25);
+  await check(
+    '正面 Tag 拖入基础负面后写入落点并显示撤销通知',
+    `${draft}.metadata.negative_prompt==='lowres, red coat, blurry' &&
+      !${draft}.metadata.prompt_raw.includes('red coat') &&
+      [...(${moveNotice}?.querySelectorAll('button') || [])].some(b=>b.textContent==='撤销')`,
+  );
+  await click('撤销', moveNotice);
+  await check(
+    '撤销跨正负面拖动逐字恢复两侧草稿',
+    `${draft}.metadata.prompt_raw===${JSON.stringify(workbenchRaw)} &&
+      ${draft}.metadata.negative_prompt===${JSON.stringify(workbenchNegative)}`,
+  );
+  await reset();
   await e(
     'document.querySelectorAll(".tags .tag[data-tag-key]")[0].dispatchEvent(new MouseEvent("click",{bubbles:true,ctrlKey:true}))',
   );
@@ -542,21 +716,35 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await click('移动到');
   await check(
-    '移动到只提供同种正负的节',
-    '[...document.querySelectorAll(".menu:not(.leaving) [role=menuitem]")].every(n=>!n.textContent.includes("排除"))',
+    '移动到列出正面和负面的节，中间有分隔线',
+    `(()=>{
+      const entries=[...document.querySelectorAll('.menu:not(.leaving) [role=menuitem], .menu:not(.leaving) hr')];
+      const split=entries.findIndex(n=>n.matches('hr'));
+      const positive=entries.slice(0,split).map(n=>n.textContent.trim());
+      const negative=entries.slice(split+1).map(n=>n.textContent.trim());
+      return split>0 && positive.some(s=>s.startsWith('基础提示词')) &&
+        positive.every(s=>!s.includes('负面提示词')) &&
+        negative.includes('负面提示词') && negative.every(s=>s.includes('负面提示词'));
+    })()`,
   );
-  const emptyCharacterTarget = await e(
-    '[...document.querySelectorAll(".menu:not(.leaving) [role=menuitem]")].find(n=>n.textContent.includes("角色"))?.textContent.trim()',
-  );
-  if (emptyCharacterTarget)
-    await click(emptyCharacterTarget, 'document.querySelector(".menu:not(.leaving)")');
-  else {
-    await key('Escape');
-    await key('Escape');
-  }
+  await click('角色 1 · 新的一块', 'document.querySelector(".menu:not(.leaving)")');
   await check(
     '多选移动到空角色节保留原 Tag 权重',
     `(${draft}).prompt_structure.characters[0].prompt_tags.some(t=>t.tag==='blue hair'&&t.weight===1.25)`,
+  );
+  await e(`(()=>{
+    const tag=document.querySelector('[data-wb-scope^="character:"][data-wb-scope$=":prompt"] [data-tag-key]');
+    tag.scrollIntoView({block:'nearest'});
+    const {x,y}=tag.getBoundingClientRect();
+    tag.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,button:2,clientX:x,clientY:y}));
+  })()`);
+  await click('移到负面提示词', 'document.querySelector(".menu:not(.leaving)")');
+  await check(
+    '右键将角色正面 Tag 移到本角色负面并保留权重',
+    `(()=>{const character=${draft}.prompt_structure.characters[0];
+      return character.undesired_tags.some(t=>t.tag==='blue hair'&&t.weight===1.25) &&
+        !character.prompt_tags.some(t=>t.tag==='blue hair');
+    })()`,
   );
   await menu('角色操作', '重命名', 'document.querySelector(".char-h")');
   await input('[aria-label="角色名称"]', '合成角色');
@@ -593,7 +781,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
     await click('关闭', 'document.querySelector("[role=dialog]:not(.leaving *)")');
   await wait('!document.querySelector(".tabs [data-tab]")');
   doubles.selections.push({ canceled: false, filePaths: [files[0]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await click('打开图片', 'document.querySelector(".empty")');
   await wait('!!document.querySelector(".blk[data-block]")');
   await textEditingChecks({ h, raw, draft, reset, modifier });
   await reset();
@@ -653,7 +841,7 @@ export async function workbenchChecks({ h, mode, doubles, database, preferences 
   );
   await notificationClearance(h, '工作台', '.stage-acts');
   doubles.selections.push({ canceled: false, filePaths: [files[1]] });
-  await click('打开图片', 'document.querySelector(".tb")');
+  await key('i', modifier);
   await wait('document.querySelectorAll(".tabs [data-tab]").length===2');
   clipboard.writeImage(nativeImage.createFromPath(files[2]));
   await key('v', modifier);

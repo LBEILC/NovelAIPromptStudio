@@ -23,7 +23,9 @@ export async function materialsChecks({ h, mode, database, preferences }) {
   };
   database.insertProject(source);
   const originalNames = database.loadLibrary().map((p) => [p.id, p.name, p.has_custom_name]);
-  const originalMaterials = new Set(database.materials.list().map((m) => m.id));
+  const originalMaterials = new Set(
+    [...database.materials.list(), ...database.materials.trashList()].map((m) => m.id),
+  );
   const command = async (name, args) =>
     e(
       `window.studio.invoke(${JSON.stringify(name)},${JSON.stringify(args)}).then(r=>{if(!r.ok)throw Error(r.error.message);return r.data})`,
@@ -342,36 +344,54 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     );
     await click('常用块', side);
     await click('更多', materialRow(copy.id));
-    await click('删除');
-    await wait(`!document.querySelector('[data-mat="${copy.id}"]')`);
-    await h.until(() => !database.materials.get(copy.id), '测试副本删除落库');
-    await click('更多', 'document.querySelector(".mrow")');
+    const inTrash = (id) => database.materials.trashList().some((m) => m.id === id);
+    const card = (id) => `document.querySelector('[data-mat="${id}"]')`;
+    const trashedCard = (id) => `document.querySelector('.mtrash [data-mat="${id}"]')`;
+    const trashActions = 'document.querySelector(".mdetail .mdet-acts")';
+    await click('移入回收站');
+    await wait(`!${card(copy.id)}`);
+    await check('副本已移入回收站', () => !database.materials.get(copy.id) && inTrash(copy.id));
+    await click('更多', materialRow(savedBlock.id));
     await click('重命名');
     await input('[aria-label="名称"]', '合成改名');
     await h.screenshot('033-materials-rename');
     await key('Enter');
-    await wait('!document.querySelector("[aria-label=\\"名称\\"]")');
-    await click('更多', 'document.querySelector(".mrow")');
-    await click('删除');
-    await wait('!document.querySelector("[data-mat]")');
-    await check('撤销期内素材仍保留数据', () =>
-      database.materials.list().some((x) => x.name === '合成改名'),
+    await wait('!document.querySelector("[aria-label=名称]")');
+    await click('更多', materialRow(savedBlock.id));
+    await click('移入回收站');
+    await wait(`!${card(savedBlock.id)}`);
+    await click(
+      '撤销',
+      'Array.from(document.querySelectorAll(".toast:not(.leaving)")).find(t=>t.textContent.includes("合成改名"))',
     );
-    await click('撤销', 'document.querySelector(".toast:not(.leaving)")');
-    await wait('!!document.querySelector("[data-mat]")');
-    await check('撤销删除恢复素材列表与数据', () =>
-      database.materials.list().some((x) => x.name === '合成改名'),
-    );
-    await click('更多', 'document.querySelector(".mrow")');
-    await click('删除');
-    await wait('!document.querySelector("[data-mat]")');
-    await h.until(
-      () => !database.materials.list().some((x) => x.name === '合成改名'),
-      '撤销期结束后删除落库',
-    );
+    await wait(`!!${card(savedBlock.id)}`);
     await check(
-      '撤销期结束后素材从数据库移除',
-      () => !database.materials.list().some((x) => x.name === '合成改名'),
+      '撤销删除恢复素材列表与数据',
+      () => database.materials.get(savedBlock.id)?.name === '合成改名' && !inTrash(savedBlock.id),
+    );
+    await click('更多', materialRow(savedBlock.id));
+    await click('移入回收站');
+    await wait(`!${card(savedBlock.id)}`);
+    await click('回收站', side);
+    await wait(`!!${trashedCard(savedBlock.id)}`);
+    await e(`${trashedCard(savedBlock.id)}.click()`);
+    await click('永久删除', trashActions);
+    await click('永久删除', dialog);
+    await wait(`!${trashedCard(savedBlock.id)}`);
+    await check(
+      '确认永久删除后素材和回收站中都没有该项',
+      () => !inTrash(savedBlock.id) && !database.materials.getAny(savedBlock.id),
+    );
+    await e(`${trashedCard(copy.id)}.click()`);
+    await click('恢复', trashActions);
+    await wait(`!${trashedCard(copy.id)}`);
+    await click('常用块', side);
+    await wait(`!!${card(copy.id)}`);
+    await check(
+      '回收站恢复的副本回到常用块网格和列表',
+      async () =>
+        (await command('material.list', {})).items.some((m) => m.id === copy.id) &&
+        !inTrash(copy.id),
     );
     await click('角色', 'document.querySelector(".matp .side")');
     await h.screenshot('033-materials-characters');
@@ -435,12 +455,17 @@ export async function materialsChecks({ h, mode, database, preferences }) {
     );
   } finally {
     await release();
-    if (importedVibe) database.vibeLibrary.remove(importedVibe.id);
+    if (importedVibe) {
+      database.vibeLibrary.trash(importedVibe.id, 'ui');
+      database.vibeLibrary.purge(importedVibe.id);
+    }
     preferences.saveAISettings(previous);
     for (const [id, name, custom] of originalNames)
       database.updateProjectName(id, name, custom, true);
     for (const material of database.materials.list())
-      if (!originalMaterials.has(material.id)) database.materials.remove(material.id);
+      if (!originalMaterials.has(material.id)) database.materials.trash(material.id, 'ui');
+    for (const material of database.materials.trashList())
+      if (!originalMaterials.has(material.id)) database.materials.purge(material.id);
     if (targetTab) await command('workbench.close', { tabId: targetTab });
     if (cleanupTab) await command('workbench.close', { tabId: cleanupTab });
     database.deleteProject(source.id);

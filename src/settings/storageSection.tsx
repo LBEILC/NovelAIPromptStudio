@@ -27,11 +27,15 @@ export function Storage({
   const [trashBusy, setTrashBusy] = useState(false);
   const [trashError, setTrashError] = useState('');
   const refresh = async () => {
+    const size = await invokeUI('trash.size', {}).catch(() => null);
+    setTrashBytes(size?.sizeKnown ? size.bytes : null);
+    if (size) {
+      setTrash(size.count);
+      return;
+    }
     const r = await invokeUI('trash.summary', {});
     if (r?.ok) setTrash(r.count);
     else if (r) throw new Error(r.error);
-    const size = await invokeUI('trash.size', {}).catch(() => null);
-    setTrashBytes(size?.sizeKnown ? size.bytes : null);
   };
   const setClean = async (on: boolean) => {
     if (

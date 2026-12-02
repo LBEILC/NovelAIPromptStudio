@@ -183,10 +183,10 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
         point: { id: 'relay' },
       },
       {
-        name: '放大和增强',
-        text: '图片下方的「放大」「增强」，浮层中预先显示结果尺寸和价格',
+        name: '放大、增强和变体',
+        text: '图片下方的「放大」「增强」「变体」，浮层中预先显示结果尺寸和价格；变体以此图为底图一次生成多张相似的图',
         go: 'workbench',
-        where: '工作台 · 图片下方的操作条 · 放大 / 增强',
+        where: '工作台 · 图片下方的操作条 · 放大 / 增强 / 变体',
         point: { id: 'op-upscale', need: IMG },
       },
       {
@@ -325,6 +325,13 @@ export const FEATURES: { group: string; items: Feature[] }[] = [
         go: 'materials',
         where: '工作台 · 提示词栏顶部的「整套」；素材 · 整套',
         point: { id: 'materials', tip: '在左侧选择「整套」' },
+      },
+      {
+        name: '素材回收站',
+        text: '删除的常用块、角色、整套提示词、随机池和 Vibe 先移入回收站，可以恢复；不会自动清理，永久删除需要确认',
+        go: 'materials',
+        where: '素材 · 左侧栏底部',
+        point: { id: 'materials', tip: '在左侧选择「回收站」' },
       },
     ],
   },

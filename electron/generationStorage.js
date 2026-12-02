@@ -54,7 +54,7 @@ export function mapPayload(value, mapString, memo = new Map()) {
   return value;
 }
 export function publicGenerationJob(job, memo = new Map()) {
-  const { request, inpaintMask, ...view } = job;
+  const { request, inpaintMask, variationSeeds, ...view } = job;
   return mapPayload(
     { deferred: false, skipped: false, resumedAfterExit: false, hasRandomBlocks: false, ...view },
     (s) => (binary(s) ? undefined : s),

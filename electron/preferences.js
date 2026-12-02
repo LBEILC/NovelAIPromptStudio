@@ -538,6 +538,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
       secretCache.delete('novelAITokenEncrypted');
     },
     relayKey,
+    relayAliases: () => relayRecord().aliases ?? {},
     findRelaySlot,
     renameRelay: (id, name) => {
       const stored = read();
@@ -559,18 +560,19 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
       write({ ...read(), relaySlot: id });
     },
     setRelayQuota: (id, quota) => lastQuotas.set(id, quota),
-    saveRelayModels: (id, baseUrl, key, models) => {
+    saveRelayModels: (id, baseUrl, key, catalog) => {
       const stored = read();
       const record = stored.relaySlots?.[id];
       if (!record || record.baseUrl !== baseUrl || relayKey(id) !== key) return;
-      record.models = models;
+      record.models = catalog?.models ?? null;
+      record.aliases = catalog?.aliases;
       write(stored);
     },
-    saveRelay: ({ baseUrl, key, models, slot }) => {
+    saveRelay: ({ baseUrl, key, models, aliases, slot }) => {
       const stored = read();
       baseUrl = normalizeRelayUrl(baseUrl);
       const id = findRelaySlot(baseUrl, slot, stored.relaySlots || {}) ?? `custom:${randomUUID()}`;
-      const record = { ...stored.relaySlots?.[id], baseUrl, models: models ?? null };
+      const record = { ...stored.relaySlots?.[id], baseUrl, models: models ?? null, aliases };
       if (key !== undefined || stored.relaySlots?.[id]?.baseUrl !== baseUrl) lastQuotas.delete(id);
       if (key !== undefined) {
         assertSecretAccess();
@@ -612,6 +614,7 @@ export function openPreferences(dataDirectory, safeStorage, options = {}) {
         : read().novelAITokenEncrypted),
       continuous: false,
       agentMode: 'confirm',
+      agentQueueControl: false,
       limitEnabled: false,
       dailyLimit: 100,
       ...(read().generation || {}),

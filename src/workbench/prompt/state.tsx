@@ -32,7 +32,7 @@ import {
 import type { ImageProject, TagCategory } from '../../shared/types';
 import type { Material } from '../../shared/materials';
 import { blockDuplicates } from '../duplicates';
-import { closeWeightBefore, deleteTags, insertTags } from '../edits';
+import { closeWeightBefore, deleteTags, insertTags, moveTags } from '../edits';
 import {
   categoryLabel,
   documentTags,
@@ -87,16 +87,65 @@ export function usePromptState(p: EditorProps) {
       fn();
     } catch (e) {
       notify({
-        text:
-          e instanceof RangeError
-            ? e.message.includes('混合')
-              ? e.message
-              : '该 Tag 写法不规范，请切换为文本编辑修改'
-            : String(e),
+        text: e instanceof RangeError ? '该 Tag 写法不规范，请切换为文本编辑修改' : String(e),
         tone: 'error',
       });
     }
   };
+  /**
+   * 存下移动 Tag 的结果：有 Tag 跨了正面和负面时发通知、带撤销；同一边里换位置不打扰。
+   * moving 是移动前的 Tag，to 是放到的那一节（doc/design.md 2.14）
+   */
+  const saveMove = (next: PromptDocument, moving: DocumentTag[], to: number) => {
+    const before = projectRef.current;
+    if (!save(next)) return false;
+    const pol = doc.scopes[to].scope.polarity;
+    const crossed = moving.filter((e) => doc.scopes[e.section].scope.polarity !== pol).length;
+    const side = pol === 'undesired' ? '负面提示词' : '正面提示词';
+    if (crossed)
+      notify({
+        text: crossed > 1 ? `已将 ${crossed} 个 Tag 移到${side}` : `已移到${side}`,
+        action: { label: '撤销', onClick: () => p.onUpdateProject(before) },
+      });
+    return true;
+  };
+  /** 正面和负面里对应的那一节：基础对基础，角色对这个角色自己的，角色没有负面时对基础 */
+  const oppositeOf = (si: number) => {
+    const s = doc.scopes[si].scope;
+    const pol = s.polarity === 'prompt' ? 'undesired' : 'prompt';
+    const own =
+      s.kind === 'character'
+        ? doc.scopes.findIndex(
+            (x) =>
+              x.scope.kind === 'character' &&
+              x.scope.character.id === s.character.id &&
+              x.scope.polarity === pol,
+          )
+        : -1;
+    return own >= 0
+      ? own
+      : doc.scopes.findIndex((x) => x.scope.kind === 'base' && x.scope.polarity === pol);
+  };
+  /** 右键"移到负面 / 正面提示词"：各自放到对应那一节最后一个 Tag 块的末尾，没有 Tag 块就成为新的一块 */
+  const moveAcross = (targets: DocumentTag[]) =>
+    guard(() => {
+      const groups = new Map<number, DocumentTag[]>();
+      for (const t of targets) {
+        const to = oppositeOf(t.section);
+        groups.set(to, [...(groups.get(to) || []), t]);
+      }
+      // 来源都在同一边、去处都在另一边，先移的一组不会改动后面几组的位置
+      let next = doc;
+      for (const [to, list] of groups) {
+        const bi = next.scopes[to].blocks.reduce(
+          (last, b, i) => (b.type === 'tags' && !isRandomBlock(b) ? i : last),
+          -1,
+        );
+        next = moveTags(next, list, { section: to, block: bi });
+      }
+      saveMove(next, targets, [...groups.keys()][0]);
+      setSelected([]);
+    });
   // 删掉的先淡出 --dur-1 再拿掉，通知里可以撤销（放回原来的样子）
   const [fading, setFading] = useState<string[]>([]);
   const removeWithUndo = (keys: string[], next: () => PromptDocument, text: string) => {
@@ -397,6 +446,22 @@ export function usePromptState(p: EditorProps) {
           onSelect: () => setCategory(targets, c),
         })),
       },
+      ...(() => {
+        // 正面和负面混着选的不出现这一项（用"移动到"或拖动）
+        const pol = doc.scopes[e.section].scope.polarity;
+        if (
+          targets.some((t) => t.automatic || doc.scopes[t.section].scope.polarity !== pol) ||
+          targets.some((t) => oppositeOf(t.section) < 0)
+        )
+          return [];
+        return [
+          {
+            label: pol === 'prompt' ? '移到负面提示词' : '移到正面提示词',
+            hint: n,
+            onSelect: () => moveAcross(targets),
+          },
+        ];
+      })(),
       ...(e.tag.syntax_issue === 'unclosed_weight' && targets.length === 1
         ? [{ label: '补全结束符 ::', onSelect: () => closeWeight(e) }]
         : []),
@@ -878,6 +943,7 @@ export function usePromptState(p: EditorProps) {
     copyLabel,
     copyMain,
     removeWithUndo,
+    saveMove,
     closeWeight,
     copyItems,
     setPolarity,

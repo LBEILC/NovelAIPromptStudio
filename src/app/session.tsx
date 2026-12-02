@@ -10,6 +10,7 @@ import {
   LEGACY_WORKBENCH_SESSION_KEY,
   WORKBENCH_SESSION_KEY,
 } from '../lib/workbenchSession.js';
+import { POOLS_CHANGED } from '../workbench/RandomBlock';
 import type { useLibraryLoading } from './library';
 import {
   captureTextSelection,
@@ -63,6 +64,7 @@ export function useSessionEffects({
       if (event.type !== 'workbench') return;
       const wasCurrent = event.tabId === workbenchConnection.current.activeTabId;
       workbenchConnection.receive(event);
+      if (event.poolsChanged) window.dispatchEvent(new Event(POOLS_CHANGED));
       if (event.libraryChanged) {
         libraryChanged();
       }

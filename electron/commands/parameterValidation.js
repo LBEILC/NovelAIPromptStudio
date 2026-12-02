@@ -4,6 +4,7 @@ import {
   NOISE_SCHEDULES,
   validParameterNumber,
 } from '../../src/shared/params.ts';
+import { readPoint } from '../../src/shared/positions.ts';
 
 export function validSettingsPatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
@@ -22,7 +23,14 @@ export function validSettingsPatch(patch) {
       v &&
       typeof v === 'object' &&
       !Array.isArray(v) &&
-      Object.entries(v).every(([k, c]) => k.length > 0 && /^[A-E][1-5]$/.test(c)),
+      Object.entries(v).every(
+        ([id, value]) =>
+          id.length > 0 &&
+          readPoint(value) !== null &&
+          (typeof value === 'string' ||
+            (!Array.isArray(value) &&
+              Object.keys(value).every((key) => key === 'x' || key === 'y'))),
+      ),
   };
   return Object.entries(patch).every(([k, v]) => Object.hasOwn(checks, k) && checks[k](v));
 }

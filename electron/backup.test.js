@@ -174,7 +174,8 @@ it('backs up random pools and per-image draws and restores their original values
       random,
     });
     await manager.export(file, true);
-    database.materials.remove(pool.id);
+    database.materials.trash(pool.id, 'ui');
+    database.materials.purge(pool.id);
     await manager.restore(file);
     expect(database.materials.get(pool.id)).toEqual(pool);
     expect(database.versions.get(version.id).images[0].random).toEqual(random);
@@ -287,9 +288,13 @@ it('rejects a structurally valid ZIP containing a corrupted database', () =>
 it('round trips database, workbench drafts and portable settings, then undoes the replacement', () =>
   fixture(async ({ database, preferences, session, manager, file, project, reloads }) => {
     preferences.saveAppearanceSettings({ themeMode: 'dark' });
+    preferences.saveGenerationSettings({ agentQueueControl: true, dailyLimit: 42 });
     database.createCollection({ id: 'synthetic-collection', name: 'Synthetic', kind: 'manual' });
     database.updateCollectionProjects('synthetic-collection', [project.id]);
     await manager.export(file, false);
+    expect(JSON.parse((await entries(file))['preferences.json']).generation).toEqual({
+      dailyLimit: 42,
+    });
     database.updateProjectName(project.id, 'Changed');
     preferences.saveAppearanceSettings({ themeMode: 'light' });
     const changed = session.get();
@@ -305,6 +310,10 @@ it('round trips database, workbench drafts and portable settings, then undoes th
     expect(await manager.restore(file)).toEqual({ missingImages: 0 });
     expect(database.loadProject(project.id).name).toBe(project.name);
     expect(preferences.appearanceSettings().themeMode).toBe('dark');
+    expect(preferences.generationSettings()).toMatchObject({
+      agentQueueControl: true,
+      dailyLimit: 42,
+    });
     expect(session.get().tabs[0].displayName).not.toBe('Changed draft');
     expect(manager.status().lastRestore.fileName).toBe('test.npsbackup');
     await manager.undo();

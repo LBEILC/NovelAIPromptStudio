@@ -46,6 +46,7 @@ export function resolveRelayEndpoints(value: string): RelayEndpoints {
           ...(prefix.endsWith('/v1')
             ? [base + '/models', base + '/v1/models']
             : [base + '/v1/models']),
+          base + '/models',
           url.origin + '/v1/models',
         ]),
       ],

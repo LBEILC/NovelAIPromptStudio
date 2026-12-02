@@ -180,9 +180,6 @@ button { font: inherit; color: inherit; cursor: default; }
 .opt { height: var(--ctl-sm); display: inline-flex; align-items: center; padding: 0 var(--ctl-pad-x); border: 1px solid var(--border); border-radius: var(--r-ctl); color: var(--text-2); font-size: var(--fs-small); }
 .opt.on { border-color: var(--text); color: var(--text); background: var(--selected); }
 .note { display: flex; gap: 8px; padding: 9px 12px; margin-top: 12px; border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--divider); color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
-.posgrid { display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; }
-.posgrid i { height: 22px; border: 1px solid var(--border); border-radius: 3px; }
-.posgrid i.on { background: var(--ink); border-color: var(--ink); }
 
 /* 图片库 */
 .side { width: var(--side-w); background: var(--pane); border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 1px; }

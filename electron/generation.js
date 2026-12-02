@@ -1,7 +1,7 @@
 import { decode } from '@msgpack/msgpack';
 import { INPAINT_MODELS } from '../src/shared/inpaint.ts';
 import { fitGenerationSize } from '../src/shared/generationSize.ts';
-import { relayRequestModel } from './relay.js';
+import { relayModelCatalog, relayRequestModel } from './relay.js';
 import crypto from 'node:crypto';
 import { resolveRelayEndpoints } from '../src/shared/relay.ts';
 import {
@@ -33,8 +33,6 @@ const COMMON = [
   'prefer_brownian',
   'legacy_v3_extend',
   'skip_cfg_above_sigma',
-  'sm',
-  'sm_dyn',
   'v4_prompt',
   'v4_negative_prompt',
   'tag_hint_qt',
@@ -67,6 +65,46 @@ export const GENERATION_MODELS = Object.freeze(
     ]),
   ),
 );
+
+// The queue also carries fields for estimates, history and other image operations.
+// Project just the parameters used by this model and action onto the relay wire format.
+function relayParameters(request, normalized) {
+  const v5 = request.model.startsWith('nai-diffusion-5-');
+  const allowed = [
+    ...COMMON,
+    ...(v5 ? V5 : VIBE),
+    'params_version',
+    'negative_prompt',
+    'seed',
+    'n_samples',
+    'director_reference_images',
+    'director_reference_descriptions',
+    'director_reference_strength_values',
+    'director_reference_secondary_strength_values',
+    'director_reference_information_extracted',
+  ];
+  if (request.action === 'img2img')
+    allowed.push(
+      'image',
+      'strength',
+      'noise',
+      'extra_noise_seed',
+      'color_correct',
+      'upscaled_enhance',
+    );
+  if (request.action === 'infill')
+    allowed.push('image', 'mask', 'image_format', 'add_original_image', 'img2img');
+  // Older requests can have a distinct prompt. Only the redundant copy can be omitted.
+  if (normalized.prompt !== request.input) allowed.push('prompt');
+  return Object.fromEntries(
+    allowed
+      .filter((key) => {
+        const value = normalized[key];
+        return value != null && !(Array.isArray(value) && !value.length);
+      })
+      .map((key) => [key, normalized[key]]),
+  );
+}
 
 export function generationModel(value) {
   const text = String(value || '')
@@ -162,8 +200,6 @@ export function buildGenerationRequest(raw, model, edits = {}) {
       parameters[key].caption.base_caption = value;
   }
   // Match the official client's model capabilities, rather than forwarding PNG-only options.
-  delete parameters.sm;
-  delete parameters.sm_dyn;
   parameters.dynamic_thresholding = false;
   if (parameters.sampler === 'ddim') parameters.sampler = 'k_euler_ancestral';
   if (model.startsWith('nai-diffusion-5-')) {
@@ -207,14 +243,11 @@ export function estimateGeneration(request, subscription, count = 1, pendingEnco
     p.steps <= FREE_STEPS &&
     !(v5 && subscription.usage?.isNegative);
   // Formula from the official image client's checkStableDiffusionPrice (2026-10-20).
-  const base = Math.ceil(
-    2.951823174884865e-6 * p.width * p.height +
-      5.753298233447344e-7 *
-        p.width *
-        p.height *
-        p.steps *
-        (/-medium(?:-inpainting)?$/.test(request.model) ? 1 / 1.06521739 : 1),
-  );
+  const pixels = p.width * p.height;
+  const medium = v5 && /-medium(?:-inpainting)?$/.test(request.model);
+  const rawBase =
+    2.951823174884865e-6 * pixels + 5.753298233447344e-7 * pixels * (medium ? 23 : p.steps);
+  const base = medium ? rawBase / 1.75 : Math.ceil(rawBase);
   const basePrice = freeBase
     ? 0
     : Math.max(
@@ -385,6 +418,7 @@ export function createNovelAIClient({
   baseUrl = 'https://image.novelai.net',
   fetchImpl = fetch,
   onRequestId = () => {},
+  relayAliases = {},
 }) {
   const relay = connection === 'relay' ? resolveRelayEndpoints(baseUrl) : null;
   const url = new URL(relay ? relay.address : baseUrl);
@@ -637,8 +671,16 @@ export function createNovelAIClient({
           throw error;
         }
       }
-      if (!Array.isArray(body?.data)) return null;
-      const ids = [...new Set(body.data.map((m) => m.id).filter((id) => typeof id === 'string'))];
+      if (!Array.isArray(body?.data)) {
+        relayAliases = {};
+        return null;
+      }
+      const ids = [...new Set(body.data.map((m) => m?.id).filter((id) => typeof id === 'string'))];
+      if (relay) {
+        const { models, other, aliases } = relayModelCatalog(ids);
+        relayAliases = aliases;
+        return { models, other, ...(Object.keys(aliases).length ? { aliases } : {}) };
+      }
       return {
         models: ids.filter(
           (id) => MODEL_ORDER.includes(id) || Object.values(INPAINT_MODELS).includes(id),
@@ -656,7 +698,7 @@ export function createNovelAIClient({
       imageResponse(
         await send(relay?.upscale ?? '/ai/upscale', {
           image: request.image,
-          model: 'nai-diffusion-5-curated',
+          model: (relay && relayAliases['nai-diffusion-5-curated']) || 'nai-diffusion-5-curated',
           declared_blur_sigma: 0,
         }),
       ),
@@ -670,12 +712,13 @@ export function createNovelAIClient({
     generate: async (request, onProgress = () => {}) => {
       const normalized = normalizeVibeParameters(request.parameters);
       validateGenerationRequest(request);
-      const parameters = { ...normalized };
+      const parameters = relay ? relayParameters(request, normalized) : { ...normalized };
       if (relay?.stream === false) delete parameters.stream;
       else parameters.stream = 'sse';
+      const model = relayRequestModel(connection, baseUrl, request);
       const response = await send(relay?.generate ?? '/ai/generate-image-stream', {
-        ...request,
-        model: relayRequestModel(connection, baseUrl, request),
+        ...(relay ? { action: request.action, input: request.input } : request),
+        model: (relay && relayAliases[model]) || model,
         parameters,
       });
       return imageResponse(response, request.parameters.steps, onProgress);

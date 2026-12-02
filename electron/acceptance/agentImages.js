@@ -7,12 +7,7 @@ const uiCall = (h, name, input = {}) =>
     `window.studio.invoke(${JSON.stringify(name)},${JSON.stringify(input)}).then(r=>{if(!r.ok)throw Error(r.error.message);return r.data})`,
   );
 
-export async function inpaintSyncChecks(h, tabId) {
-  await h.click('工作台', 'document.querySelector(".tb")');
-  await h.wait(
-    '!!document.querySelector("img[data-stage]:not(.leaving)") && !!document.querySelector("[data-trigger=op-inpaint]")',
-  );
-  await h.evaluate('document.querySelector("[data-trigger=op-inpaint]").click()');
+export async function drawInpaintStroke(h) {
   await h.wait(
     '!!document.querySelector(".inpaint-ov:not(.leaving) .ip-mask") && document.querySelector(".ip-stage")?.getBoundingClientRect().width>0',
   );
@@ -26,6 +21,15 @@ export async function inpaintSyncChecks(h, tabId) {
       document.querySelector('.ip-canvas').dispatchEvent(new PointerEvent(${JSON.stringify(type)}, { bubbles:true, button:0, buttons:${type === 'pointerup' ? 0 : 1}, clientX:r.left+r.width*${point[0]}, clientY:r.top+r.height*${point[1]} }));
     })()`);
   }
+}
+
+export async function inpaintSyncChecks(h, tabId) {
+  await h.click('工作台', 'document.querySelector(".tb")');
+  await h.wait(
+    '!!document.querySelector("img[data-stage]:not(.leaving)") && !!document.querySelector("[data-trigger=op-inpaint]")',
+  );
+  await h.evaluate('document.querySelector("[data-trigger=op-inpaint]").click()');
+  await drawInpaintStroke(h);
   await h.until(
     async () => (await uiCall(h, 'inpaint.get', { tabId })).maskRatio > 0,
     '重绘涂抹同步到命令层',

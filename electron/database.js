@@ -11,7 +11,7 @@ import { createUsageStore } from './usage.js';
 import { migrateWorkOriginals } from './workOriginals.js';
 import fs from 'node:fs';
 import { createNsfwStore } from './nsfw.js';
-import { migrateMaterials, createMaterialStore } from './materials.js';
+import { migrateMaterialTrash, migrateMaterials, createMaterialStore } from './materials.js';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS prompt_group_covers (
   prompt_fingerprint TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE
 );
+CREATE INDEX IF NOT EXISTS idx_prompt_group_covers_project ON prompt_group_covers(project_id);
 CREATE TABLE IF NOT EXISTS gallery_collections (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -290,6 +291,7 @@ async function initializeDatabase(
   );
   migrateGenerationVersions(connection, filePath);
   migrateMaterials(connection, filePath);
+  migrateMaterialTrash(connection, filePath);
   begin();
   database.run(CORE_SCHEMA);
 
@@ -1538,9 +1540,8 @@ async function initializeDatabase(
         },
       ]),
     );
-    const refs = ids
-      ? new Map(ids.map((id) => [id, versionStore.workRefs(id).get(id)]))
-      : versionStore.workRefs();
+    const refs =
+      view === 'trash' ? new Map() : versionStore.workRefs(ids?.length === 1 ? ids[0] : undefined);
     const nsfw = nsfwStore.cards();
     return rows
       .filter((row) => cardMemory.has(row.project_id))
@@ -1974,17 +1975,23 @@ async function initializeDatabase(
     (project) => hydrateParameters({ ...project, nsfw: nsfwStore.state(project) }),
     nsfwStore.revision,
   );
-  const deleteProject = (id) => {
-    const projectId = String(id || '');
-    versionStore.discardDetachedImage(projectId);
-    versionStore.purgeImage(projectId);
-    database.run('DELETE FROM gallery_collection_projects WHERE project_id = $id', {
-      $id: projectId,
+  const createProjectDeletion = () => {
+    const purge = versionStore.createProjectPurge();
+    return atomic((ids) => {
+      const masks = purge(ids);
+      const input = JSON.stringify(ids);
+      const selected = 'SELECT value FROM json_each(?)';
+      for (const table of ['gallery_collection_projects', 'prompt_group_covers'])
+        connection.prepare(`DELETE FROM ${table} WHERE project_id IN (${selected})`).run(input);
+      connection.prepare(`DELETE FROM projects WHERE id IN (${selected})`).run(input);
+      connection
+        .prepare(
+          "DELETE FROM app_meta WHERE key IN (SELECT 'image_naming:' || value FROM json_each(?))",
+        )
+        .run(input);
+      persist();
+      return masks;
     });
-    database.run('DELETE FROM prompt_group_covers WHERE project_id = $id', { $id: projectId });
-    database.run('DELETE FROM projects WHERE id = $id', { $id: projectId });
-    database.run('DELETE FROM app_meta WHERE key = $key', { $key: 'image_naming:' + projectId });
-    persist();
   };
 
   const updateProjectName = (id, name, hasCustomName = true, restoring = false) => {
@@ -2022,10 +2029,17 @@ async function initializeDatabase(
     const nowValue = new Date().toISOString();
     database.run('BEGIN');
     try {
+      const rows = connection
+        .prepare(
+          'SELECT id,is_favorite,deleted_at FROM projects WHERE id IN (SELECT value FROM json_each(?))',
+        )
+        .all(JSON.stringify(uniqueIds));
+      const projects = new Map(rows.map((p) => [p.id, p]));
+      const update = connection.prepare(
+        'UPDATE projects SET is_favorite=?,deleted_at=?,updated_at=? WHERE id=?',
+      );
       for (const id of uniqueIds) {
-        const project = query('SELECT id, is_favorite, deleted_at FROM projects WHERE id = $id', {
-          $id: id,
-        })[0];
+        const project = projects.get(id);
         if (!project) {
           results.failed.push({ id, error: '图片不存在' });
           continue;
@@ -2045,13 +2059,11 @@ async function initializeDatabase(
           results.skipped.push(id);
           continue;
         }
-        database.run(
-          'UPDATE projects SET is_favorite = $favorite, deleted_at = $deleted_at, updated_at = $updated_at WHERE id = $id',
-          { $id: id, $favorite: favorite, $deleted_at: deletedAt, $updated_at: nowValue },
-        );
-        if (patch.deleted === false) versionStore.restoreImage(id);
+        update.run(favorite, deletedAt, nowValue, id);
         results.success.push(id);
       }
+      if (patch.deleted === false && results.success.length)
+        versionStore.restoreImages(results.success);
       afterUpdate(results);
       database.run('COMMIT');
       persist();
@@ -2282,6 +2294,8 @@ async function initializeDatabase(
     versionStore,
     loadProject,
   );
+  const materials = createMaterialStore(connection);
+  const vibeLibrary = createVibeLibrary(connection);
   return {
     backup: createDatabaseBackup(connection, {
       ready: async () => {
@@ -2336,8 +2350,23 @@ async function initializeDatabase(
       Boolean(connection.prepare('SELECT 1 FROM works LIMIT 1').get()),
     versions: versionStore,
     hasProject: (id) => !!connection.prepare('SELECT 1 FROM projects WHERE id=?').get(id),
-    vibeLibrary: createVibeLibrary(connection),
-    materials: createMaterialStore(connection),
+    vibeLibrary,
+    materials,
+    restoreMaterials: atomic((ids) => {
+      const items = [];
+      for (const id of ids) {
+        const restored = materials.restore(id) || vibeLibrary.restore(id);
+        if (restored) {
+          const { kind, name, renamedFrom } = restored;
+          items.push({ id, kind, name, ...(renamedFrom ? { renamedFrom } : {}) });
+        }
+      }
+      return items;
+    }),
+    purgeMaterials: atomic((ids) => {
+      if (ids === undefined) return materials.purge() + vibeLibrary.purge();
+      return ids.reduce((count, id) => count + materials.purge(id) + vibeLibrary.purge(id), 0);
+    }),
     nsfw: { state: nsfwStore.state, setWords: nsfwStore.setWords, mark: atomic(nsfwStore.mark) },
     loadLibrary,
     loadLibraryCards,
@@ -2375,7 +2404,18 @@ async function initializeDatabase(
     enrichProjectTags,
     insertProject: atomic(insertProject),
     saveProjectPrompt: atomic(saveProjectPrompt),
-    deleteProject: atomic(deleteProject),
+    deleteProject: atomic((id) => {
+      createProjectDeletion()([String(id || '')]);
+      versionStore.finishProjectPurge();
+    }),
+    createProjectDeletion,
+    deletionTargets: (ids) =>
+      connection
+        .prepare(
+          `SELECT id,deleted_at,image_path,thumbnail_path FROM projects
+      WHERE id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(ids)),
     updateProjectName: atomic(updateProjectName),
     loadWorkbenchStructure: (filePath) => {
       const key = 'workbench_structure:' + path.resolve(String(filePath || ''));

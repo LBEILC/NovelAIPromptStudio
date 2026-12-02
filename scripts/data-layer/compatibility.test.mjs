@@ -89,6 +89,7 @@ it(
                     ![
                       'generation_versions_v1',
                       'materials_v1',
+                      'materials_trash_v1',
                       'library_cards_version',
                       'work_originals_v1',
                       'saved_works_v1',

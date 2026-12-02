@@ -310,25 +310,6 @@ export function createPreviewHandlers({
     );
   });
 
-  registerCommand('collection.create', (input, _event) => {
-    const request = input.collection;
-    try {
-      return {
-        ok: true,
-        collection: database.createCollection({ ...request, id: crypto.randomUUID() }),
-      };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
-  registerCommand('collection.update', (input, _event) => {
-    const request = input;
-    try {
-      return { ok: true, collection: database.updateCollection(request.id, request.patch) };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
   registerCommand('collection.delete', (input, _event) => {
     const id = input.id;
     try {

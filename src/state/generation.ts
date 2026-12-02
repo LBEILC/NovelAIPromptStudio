@@ -12,6 +12,7 @@ let state: GenerationStatus = {
     hasToken: false,
     continuous: false,
     agentMode: 'confirm',
+    agentQueueControl: false,
     limitEnabled: false,
     dailyLimit: 100,
   },

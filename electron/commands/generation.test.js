@@ -240,13 +240,13 @@ it('runs generation through the command boundary with agent confirmation and ver
     readImage: async () => project,
     readSource: async () => project,
     importImage: async (file) => {
-      const image = {
-        ...project,
-        id: `image-${++count}`,
-        image_path: file,
-        tags: parsePrompt(raw.prompt),
-        prompt_structure: createPromptStructure(metadata),
-      };
+      // The generation queue removes its temporary file once the importer owns a copy.
+      const image = { ...project, id: `image-${++count}` };
+      if (file !== project.image_path) {
+        const copy = path.join(root, image.id + '.png');
+        await fs.copyFile(file, copy);
+        Object.assign(image, await readWorkbenchImage(copy));
+      }
       database.insertProject(image);
       return image;
     },
@@ -341,6 +341,39 @@ it('runs generation through the command boundary with agent confirmation and ver
     await expect(call('generate.start', { tabId, count: 1 })).rejects.toThrow('每日张数上限');
     await call('account.connection.save', { connection: 'official' }, 'ui');
     expect((await call('account.get', {}, 'ui')).settings.hasToken).toBe(true);
+
+    // Repaint the selected version without editing any prompts. Confirmation captures its
+    // draft; an edit made while pending must survive completion in the live editor.
+    const sourceId = finished.images[0];
+    const source = database.loadProject(sourceId);
+    await call('version.open', { tabId, versionId: finished.versionId, imageId: sourceId }, 'ui');
+    await call('settings.generation.save', { agentMode: 'confirm', limitEnabled: false }, 'ui');
+    const repaint = await call('generate.inpaint', {
+      tabId,
+      imageId: sourceId,
+      shapes: [{ type: 'ellipse', cx: 128, cy: 128, rx: 40, ry: 40 }],
+    });
+    expect(repaint.state).toBe('pending');
+    await call('prompt.set', { tabId, scope: 'base:prompt', text: 'synthetic later edit' }, 'ui');
+    await call('generate.confirm', { ids: [repaint.id] }, 'ui');
+    const result = await completed(repaint.id);
+    expect(result.error || result.state).toBe('completed');
+    const painted = database.loadProject(result.images[0]);
+    expect(painted.metadata).toMatchObject({
+      prompt_raw: source.metadata.prompt_raw,
+      negative_prompt: source.metadata.negative_prompt,
+      width: 832,
+      height: 1216,
+    });
+    expect((await readWorkbenchImage(painted.image_path)).metadata.prompt_raw).toBe(
+      source.metadata.prompt_raw,
+    );
+    expect(database.versions.get(result.versionId).project.metadata.prompt_raw).toBe(
+      tree.versions[1].project.metadata.prompt_raw,
+    );
+    expect((await call('workbench.get', { tabId }, 'ui')).tab.project.metadata.prompt_raw).toBe(
+      'synthetic later edit',
+    );
   } finally {
     await commands.close();
     await service.close();

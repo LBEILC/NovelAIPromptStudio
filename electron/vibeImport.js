@@ -106,6 +106,8 @@ export async function importVibeFiles(library, paths) {
     for (const doc of docs) {
       if (!validDocument(doc)) {
         skipped.push({ name, reason: invalidVibe });
+      } else if (library.isTrashed(doc.id)) {
+        skipped.push({ name, reason: '此 Vibe 已在素材回收站中，可恢复使用' });
       } else if (library.get(doc.id)) {
         skipped.push({ name, reason: 'Vibe 库中已有此项' });
       } else {

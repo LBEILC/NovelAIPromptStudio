@@ -7,8 +7,9 @@ import { promisify } from 'node:util';
 import { createWorkbenchFixtures } from './workbenchFixtures.js';
 import { settleLayout } from './layout.js';
 import { commandRegistry } from '../commands/registry.js';
+import { expectQueueCompletion } from './generationQueueWait.js';
 
-export async function agentChecks({ app, h, mode, doubles, database }) {
+export async function agentChecks({ app, h, mode, doubles, database, generationService }) {
   h.category('Agent');
   const script = path.join(app.getAppPath(), 'agent', 'nai-studio.mjs');
   const userData = app.getPath('userData');
@@ -92,13 +93,31 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
       help.commands.every(
         (c) =>
           c.input &&
-          !['workbench.commit', 'material.delete', 'prompt.tidy', 'library.suggest-names'].includes(
-            c.name,
-          ),
+          ![
+            'workbench.commit',
+            'material.trash.delete-permanently',
+            'prompt.tidy',
+            'library.suggest-names',
+          ].includes(c.name),
       ),
     undefined,
     'once',
   );
+  const { item } = await call('material.pool.create', { name: 'Synthetic CLI trash' });
+  await call('material.delete', { id: item.id });
+  const trash = await call('material.trash.list');
+  await h.check('CLI 删除的素材记录 Agent 来源', () =>
+    trash.items.some((t) => t.id === item.id && t.deletedBy === 'agent'),
+  );
+  const purge = await cli('material.trash.delete-permanently', { ids: [item.id] });
+  await h.check(
+    'CLI 永久删除素材返回 forbidden 和退出码 1',
+    () =>
+      purge.code === 1 &&
+      purge.result.error.code === 'forbidden' &&
+      !!database.materials.getAny(item.id),
+  );
+  database.materials.purge(item.id);
   const forbidden = await cli('settings.get');
   await h.check(
     'CLI 拒绝读取设置并返回退出码 1',
@@ -140,6 +159,14 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
     const result = await cli(name, input);
     await h.check(`CLI 可读取 ${name}`, () => result.code === 0 && result.result.ok);
   }
+  const deniedCancel = await cli('generate.cancel', { ids: ['missing'] });
+  await h.check(
+    '默认禁止 CLI 取消，并提示授权设置的位置',
+    () =>
+      deniedCancel.code === 1 &&
+      deniedCancel.result.error.code === 'forbidden' &&
+      deniedCancel.result.error.message.includes('设置 → Agent'),
+  );
   const setupRoot = path.join(mode.root, 'agent-install');
   const claudeRoot = path.join(setupRoot, 'home', '.claude');
   const codexSkill = path.join(setupRoot, 'home', '.codex', 'skills', 'nai-studio', 'SKILL.md');
@@ -487,4 +514,74 @@ export async function agentChecks({ app, h, mode, doubles, database }) {
   database.deleteProject(saved.project.id);
   await agentImageChecks({ h, call, directory: path.join(mode.root, 'agent-images'), database });
   await agentConflictChecks({ h, call, files });
+  await h.section('Agent');
+  const toggle = 'document.querySelector(\'[role=switch][aria-label="允许 Agent 管理队列"]\')';
+  const dialog =
+    'document.querySelector(\'[role=dialog][aria-label="允许 Agent 管理生成队列？"]\')';
+  await h.click('允许 Agent 管理队列');
+  await h.click('取消', dialog);
+  await h.wait(`!${dialog}`);
+  await h.check(
+    '取消授权确认后，开关与本机队列权限仍关闭',
+    async () =>
+      (await h.evaluate(`${toggle}.getAttribute('aria-checked') === 'false'`)) &&
+      !(await call('generate.status')).settings.agentQueueControl,
+  );
+  await h.click('允许 Agent 管理队列');
+  await h.click('允许', dialog);
+  await h.wait(`${toggle}.getAttribute('aria-checked') === 'true'`);
+  await h.check(
+    '确认允许后，CLI 状态显示队列管理已开启',
+    async () => (await call('generate.status')).settings.agentQueueControl === true,
+  );
+  const invoke = (name, input = {}) =>
+    h.evaluate(
+      `window.studio.invoke(${JSON.stringify(name)}, ${JSON.stringify(input)}).then(r => {if (!r.ok) throw Error(r.error.message); return r.data})`,
+    );
+  await h.click('工作台', 'document.querySelector(".tb")');
+  await invoke('account.save', { token: 'acceptance-token' });
+  const { tab } = await invoke('workbench.new', { width: 64, height: 64 });
+  await invoke('generate.pause');
+  const job = await invoke('generate.start', { tabId: tab.id, count: 1 });
+  const canceled = await call('generate.cancel', { ids: [job.id] });
+  const toast = `[...document.querySelectorAll('.toast:not(.leaving)')].find(e => e.textContent.includes('Agent 取消了'))`;
+  await h.wait(`!!(${toast})`);
+  await h.check('CLI 取消用户任务，软件显示可撤销的 Agent 通知', () =>
+    canceled.undo.some((entry) => entry.id === job.id),
+  );
+  await h.click('撤销', toast);
+  await h.wait(
+    `window.studio.invoke('generate.status', {id:${JSON.stringify(job.id)}}).then(r => r.data.jobs[0].state === 'queued')`,
+  );
+  await h.check('通知撤销后，任务回到暂停的队列', async () => {
+    const status = await call('generate.status', { id: job.id });
+    return status.paused && status.jobs[0].state === 'queued' && !status.jobs[0].endedBy;
+  });
+  const sent = generationService.state.requests.length;
+  const resumed = await call('generate.resume');
+  await expectQueueCompletion(h, job.id);
+  await h.check(
+    'CLI 继续队列后，假服务收到请求并完成该任务',
+    () => !resumed.paused && generationService.state.requests.length === sent + 1,
+  );
+  for (const [name, input] of [
+    ['generate.confirm', { ids: [job.id] }],
+    ['generate.move', { id: job.id }],
+    ['generate.set-count', { id: job.id, count: 2 }],
+  ]) {
+    const denied = await cli(name, input);
+    await h.check(
+      `授权后 CLI 仍拒绝 ${name}`,
+      () => denied.code === 1 && denied.result.error.code === 'forbidden',
+    );
+  }
+  await invoke('workbench.close', { tabId: tab.id });
+  await h.section('Agent');
+  await h.click('允许 Agent 管理队列');
+  await h.wait(`${toggle}.getAttribute('aria-checked') === 'false'`);
+  const revoked = await cli('generate.pause');
+  await h.check(
+    '直接关闭授权后，CLI 重新拒绝暂停',
+    () => revoked.code === 1 && revoked.result.error.code === 'forbidden',
+  );
 }

@@ -58,7 +58,7 @@ export default function GalleryPage(
     cacheProgress?: LibraryCardCacheProgress | null;
     importProgress?: ImportProgress | null;
     onCancelImport: () => void;
-    dragState?: { active: boolean; valid: boolean };
+    dragState?: { active: boolean; valid?: boolean };
   },
 ) {
   const notify = useNotifications();
@@ -158,8 +158,8 @@ export default function GalleryPage(
   const { detail } = useLibraryDetail(p.preview?.id || '', p.preview);
   // 没有选中的就选第一组
   useEffect(() => {
-    if (!p.preview && p.groups.length && !p.loading) p.onPreview(p.groups[0]);
-  }, [p.preview, p.groups, p.loading]);
+    if (!p.preview && p.groups.length && !p.loading && !p.updating) p.onPreview(p.groups[0]);
+  }, [p.preview, p.groups, p.loading, p.updating]);
   const picked = p.groups.filter((g) => p.selectedGroupIds.includes(g.id));
   // 共用的图可能在几个选中的组里各有一份：按图去重（1.5.6）
   // 回收站里去掉的记录不是回收站里的图（1.6.0）：恢复是放回，永久删除是不再恢复

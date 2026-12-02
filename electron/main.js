@@ -3,6 +3,7 @@ import { createCardSync } from './cardSync.js';
 import { createBackupManager } from './backup.js';
 import { createLibraryExport } from './libraryExport.js';
 import { createFolderImporter } from './folderImport.js';
+import { trashSummary } from './trashMaintenance.js';
 import { deleteLibraryImages } from './deleteLibraryImages.js';
 import { createTray } from './tray.js';
 import { installWindowClose, confirmUnsavedClose, createQuitHandler } from './windowClose.js';
@@ -615,25 +616,6 @@ app.whenReady().then(async () => {
     );
   });
 
-  registerCommand('collection.create', (input, _event) => {
-    const request = input.collection;
-    try {
-      return {
-        ok: true,
-        collection: database.createCollection({ ...request, id: crypto.randomUUID() }),
-      };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
-  registerCommand('collection.update', (input, _event) => {
-    const request = input;
-    try {
-      return { ok: true, collection: database.updateCollection(request.id, request.patch) };
-    } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
   registerCommand('collection.delete', (input, _event) => {
     const id = input.id;
     try {
@@ -712,6 +694,7 @@ app.whenReady().then(async () => {
       });
       if (confirmation.response !== 0) return { ok: true, canceled: true };
 
+      if (permanentDeletionActive) return { ok: false, error: '永久删除正在进行，请稍候' };
       storageMigrationActive = true;
       const previousDirectory = assetsDirectory;
       const result = await migrateAssetDirectory({
@@ -996,6 +979,14 @@ app.whenReady().then(async () => {
       };
     const batchId = crypto.randomUUID();
     const controller = new AbortController();
+    if (permanentDeletionActive)
+      return {
+        ok: false,
+        imported: [],
+        duplicates: [],
+        errors: [],
+        error: '永久删除正在进行，请稍候',
+      };
     activeImports.set(batchId, controller);
     const notify = (progress) => {
       if (!event.sender.isDestroyed())
@@ -1115,6 +1106,14 @@ app.whenReady().then(async () => {
     }
     const batchId = crypto.randomUUID();
     const controller = new AbortController();
+    if (permanentDeletionActive)
+      return {
+        ok: false,
+        imported: [],
+        duplicates: [],
+        errors: [],
+        error: '永久删除正在进行，请稍候',
+      };
     activeImports.set(batchId, controller);
     const notify = (progress) => {
       if (!event.sender.isDestroyed())
@@ -1169,38 +1168,23 @@ app.whenReady().then(async () => {
   });
 
   registerCommand('trash.delete-permanently', async (input, _event) => {
+    if (backupManager?.restoring) return { ok: false, error: '正在恢复备份' };
+    if (maintenance.busy()) return { ok: false, error: '图库正在维护' };
     const ids = input.ids || [];
     if (storageMigrationActive) return { ok: false, error: '图片存放位置正在迁移，请稍候' };
     if (activeImports.size) return { ok: false, error: '请等待当前图片导入完成后再永久删除' };
     if (permanentDeletionActive) return { ok: false, error: '永久删除正在进行，请稍候' };
     permanentDeletionActive = true;
     try {
-      const { results, keptFiles } = deleteLibraryImages(database, assetsDirectory, ids);
+      const { results, keptFiles } = await deleteLibraryImages(database, assetsDirectory, ids);
       return { ok: true, results, summary: batchSummary(results), keptFiles };
     } finally {
       permanentDeletionActive = false;
     }
   });
-  registerCommand('trash.summary', (input, _caller) => {
+  registerCommand('trash.summary', async () => {
     try {
-      const projects = database.loadTrashSummary();
-      let totalBytes = 0;
-      let sizeKnown = true;
-      for (const project of projects) {
-        for (const filePath of [project.image_path, project.thumbnail_path]) {
-          try {
-            totalBytes += fs.statSync(filePath).size;
-          } catch {
-            sizeKnown = false;
-          }
-        }
-      }
-      return {
-        ok: true,
-        projects,
-        count: projects.length,
-        totalBytes: sizeKnown ? totalBytes : null,
-      };
+      return await trashSummary(database);
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
     }

@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { invokeResult, invokeUI } from '../lib/commands';
 import { adjacentGallerySelection, galleryGroupMember } from '../lib/gallery.js';
 import { writeActiveGalleryCollection } from '../lib/galleryCollections.js';
@@ -86,6 +87,16 @@ export function useGalleryActions({
   | 'smartDraft'
   | 'activeCollectionId'
 >) {
+  const deleting = useRef(false);
+  const guardDeletion = async (action: () => Promise<void>) => {
+    if (deleting.current) return;
+    deleting.current = true;
+    try {
+      await action();
+    } finally {
+      deleting.current = false;
+    }
+  };
   const summarizeBatch = (result: BatchResult, action: string, groupCount = 0) => {
     if (!result?.ok) {
       showToast(result?.error || `${action}失败`, 'error');
@@ -576,8 +587,9 @@ export function useGalleryActions({
     selectGalleryCollection,
     updateGalleryGrouping,
     updateGalleryFilters,
-    emptyTrash,
-    permanentDelete,
+    emptyTrash: () => guardDeletion(emptyTrash),
+    permanentDelete: (...args: Parameters<typeof permanentDelete>) =>
+      guardDeletion(() => permanentDelete(...args)),
     previewGalleryGroup,
     renameProject,
     renameProjects,

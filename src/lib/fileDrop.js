@@ -1,3 +1,9 @@
+// 落点：指针下最近的 [data-drop-zone]（工作台拖图时分区选择动作，doc/design.md 2.14）
+const zoneOf = (event) => event.target?.closest?.('[data-drop-zone]')?.dataset.dropZone || '';
+// 拖动途中 files 是空的，张数只能从 items 数
+const countOf = (event) =>
+  Array.from(event.dataTransfer?.items || []).filter((item) => item.kind === 'file').length;
+
 export function installFileDrop(element, { assess, onChange, onDrop }) {
   let depth = 0;
   const containsFiles = (event) => Array.from(event.dataTransfer?.types || []).includes('Files');
@@ -11,7 +17,12 @@ export function installFileDrop(element, { assess, onChange, onDrop }) {
   const update = (event) => {
     if (!containsFiles(event)) return;
     event.preventDefault();
-    onChange({ active: true, ...assess(Array.from(event.dataTransfer.files || [])) });
+    onChange({
+      active: true,
+      ...assess(Array.from(event.dataTransfer.files || [])),
+      zone: zoneOf(event),
+      fileCount: countOf(event),
+    });
   };
   const enter = (event) => {
     if (containsFiles(event)) {
@@ -26,8 +37,9 @@ export function installFileDrop(element, { assess, onChange, onDrop }) {
     if (!containsFiles(event)) return;
     event.preventDefault();
     const files = Array.from(event.dataTransfer.files || []);
+    const zone = zoneOf(event);
     reset();
-    if (files.length) onDrop(files);
+    if (files.length) onDrop(files, zone);
   };
   element.addEventListener('dragenter', enter);
   element.addEventListener('dragover', update);

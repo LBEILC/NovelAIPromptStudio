@@ -1,11 +1,11 @@
 import { resolveRandomProject } from './randomPrompt.js';
+import { hydrateParameters, normalizeSettings, rawParameters, HINTS } from './params.js';
 import {
-  hydrateParameters,
-  normalizeSettings,
-  rawParameters,
-  gridCenter,
-  HINTS,
-} from './params.js';
+  DEFAULT_POINT,
+  minPositionCharacters,
+  readPoint,
+  sentPoint,
+} from '../src/shared/positions.ts';
 import {
   buildGenerationRequest,
   generationModel,
@@ -46,8 +46,8 @@ export async function buildProjectRequest(
     (refs.precise.some((r) => r.thumbnail) && !caps.precise)
   )
     throw new Error('此模型不支持参考图');
-  if ((p.prompt_structure?.characters.length || 0) > MODEL_CAPS[settings.model].maxCharacters)
-    throw new Error('角色数量超过模型上限');
+  const characters = p.prompt_structure?.characters || [];
+  if (characters.length > caps.maxCharacters) throw new Error('角色数量超过模型上限');
   const raw = rawParameters(p);
   // Reference arrays are reconstructed from the draft; removed references must not reappear.
   for (const key of Object.keys(raw))
@@ -106,7 +106,7 @@ export async function buildProjectRequest(
     edits[key] = {
       caption: {
         base_caption: base,
-        char_captions: (p.prompt_structure?.characters || []).map((c) => ({
+        char_captions: characters.map((c) => ({
           char_caption:
             medium && field === 'undesired_raw'
               ? ''
@@ -115,11 +115,17 @@ export async function buildProjectRequest(
                   p,
                   `character:${c.id}:${field === 'prompt_raw' ? 'prompt' : 'undesired'}`,
                 ),
-          centers: [gridCenter(settings.positions[c.id] || 'C3')],
+          centers: [
+            sentPoint(settings.model, readPoint(settings.positions[c.id]) ?? DEFAULT_POINT),
+          ],
         })),
       },
       ...(key === 'v4_prompt'
-        ? { use_coords: !settings.aiPositions, use_order: raw.v4_prompt?.use_order ?? true }
+        ? {
+            use_coords:
+              !settings.aiPositions && characters.length >= minPositionCharacters(settings.model),
+            use_order: raw.v4_prompt?.use_order ?? true,
+          }
         : {
             legacy_uc:
               settings.model.startsWith('nai-diffusion-4-') &&

@@ -1,15 +1,15 @@
+import { CommandError } from './commands/registry.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { validatePoolName } from '../src/lib/randomPrompt.ts';
 
 const migration = 'materials_v1';
-export function migrateMaterials(connection, filePath, { copy = fs.copyFileSync } = {}) {
-  if (connection.prepare('SELECT 1 FROM app_meta WHERE key=?').get(migration)) return;
+function backupBeforeMigration(connection, filePath, label, copy) {
   if (connection.prepare("SELECT 1 FROM sqlite_master WHERE name='projects'").get()) {
-    const first = path.join(path.dirname(filePath), 'studio.pre-materials.sqlite');
+    const first = path.join(path.dirname(filePath), `studio.pre-${label}.sqlite`);
     const backup = fs.existsSync(first)
-      ? path.join(path.dirname(filePath), `studio.pre-materials-${crypto.randomUUID()}.sqlite`)
+      ? path.join(path.dirname(filePath), `studio.pre-${label}-${crypto.randomUUID()}.sqlite`)
       : first;
     const temporary = `${backup}.${crypto.randomUUID()}.tmp`;
     try {
@@ -25,6 +25,11 @@ export function migrateMaterials(connection, filePath, { copy = fs.copyFileSync 
       fs.rmSync(temporary, { force: true });
     }
   }
+}
+
+export function migrateMaterials(connection, filePath, { copy = fs.copyFileSync } = {}) {
+  if (connection.prepare('SELECT 1 FROM app_meta WHERE key=?').get(migration)) return;
+  backupBeforeMigration(connection, filePath, 'materials', copy);
   connection.exec('SAVEPOINT materials_migration');
   try {
     connection.exec(`CREATE TABLE materials (
@@ -37,12 +42,40 @@ export function migrateMaterials(connection, filePath, { copy = fs.copyFileSync 
     throw error;
   }
 }
+export function migrateMaterialTrash(connection, filePath, { copy = fs.copyFileSync } = {}) {
+  const key = 'materials_trash_v1';
+  if (connection.prepare('SELECT 1 FROM app_meta WHERE key=?').get(key)) return;
+  backupBeforeMigration(connection, filePath, 'materials-trash', copy);
+  connection.exec('SAVEPOINT materials_trash_migration');
+  try {
+    connection.exec(
+      'CREATE TABLE IF NOT EXISTS reference_vibes (id TEXT PRIMARY KEY, document_json TEXT NOT NULL)',
+    );
+    // Restoring an older backup copies its metadata into the current table schema.
+    for (const table of ['materials', 'reference_vibes']) {
+      const columns = connection
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .map((c) => c.name);
+      for (const column of ['deleted_at', 'deleted_by']) {
+        if (!columns.includes(column))
+          connection.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+      }
+    }
+    connection.prepare('INSERT INTO app_meta(key,value) VALUES (?,?)').run(key, '1');
+    connection.exec('RELEASE materials_trash_migration');
+  } catch (error) {
+    connection.exec('ROLLBACK TO materials_trash_migration; RELEASE materials_trash_migration');
+    throw error;
+  }
+}
+
 export function createMaterialStore(connection) {
   // Ordering lives in the existing JSON payload so older databases need no migration.
-  const rows = () =>
+  const rows = (includeDeleted = false) =>
     connection
       .prepare(
-        "SELECT * FROM materials ORDER BY COALESCE(json_extract(payload,'$._order'),0),created_at DESC,id",
+        `SELECT * FROM materials ${includeDeleted ? '' : 'WHERE deleted_at IS NULL'} ORDER BY COALESCE(json_extract(payload,'$._order'),0),created_at DESC,id`,
       )
       .all();
   const decode = (row) =>
@@ -80,7 +113,23 @@ export function createMaterialStore(connection) {
   };
   return {
     list: () => rows().map(decode),
-    get: (id) => decode(connection.prepare('SELECT * FROM materials WHERE id=?').get(id)),
+    get: (id) =>
+      decode(
+        connection.prepare('SELECT * FROM materials WHERE id=? AND deleted_at IS NULL').get(id),
+      ),
+    getAny: (id) => decode(connection.prepare('SELECT * FROM materials WHERE id=?').get(id)),
+    trashList: () =>
+      connection
+        .prepare('SELECT * FROM materials WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')
+        .all()
+        .map((row) => ({
+          id: row.id,
+          kind: row.kind,
+          name: row.name,
+          deletedAt: row.deleted_at,
+          deletedBy: row.deleted_by,
+          material: decode(row),
+        })),
     save(value) {
       validatePool(value);
       const id = crypto.randomUUID();
@@ -92,17 +141,21 @@ export function createMaterialStore(connection) {
           value.name,
           JSON.stringify({
             ...value,
-            _order: (JSON.parse(rows()[0]?.payload || '{}')._order || 0) - 1,
+            _order: connection
+              .prepare(
+                "SELECT COALESCE(MIN(COALESCE(json_extract(payload,'$._order'),0)),0)-1 AS next FROM materials",
+              )
+              .get().next,
           }),
           new Date().toISOString(),
         );
       return this.get(id);
     },
     update(id, value, asNew = false) {
+      const existing = rows(asNew);
+      const index = existing.findIndex((row) => row.id === id && !row.deleted_at);
+      if (index < 0) throw new CommandError('not_found', '素材不存在');
       validatePool(value, id);
-      const existing = rows();
-      const index = existing.findIndex((row) => row.id === id);
-      if (index < 0) throw new Error('素材不存在');
       const payload = JSON.parse(existing[index].payload);
       if (!asNew) {
         connection
@@ -141,15 +194,49 @@ export function createMaterialStore(connection) {
       }
     },
     rename(id, name) {
-      validatePool({ ...this.get(id), name }, id);
+      const item = this.get(id);
+      if (!item) throw new CommandError('not_found', '素材不存在');
+      validatePool({ ...item, name }, id);
       connection.prepare('UPDATE materials SET name=? WHERE id=?').run(name, id);
       return this.get(id);
     },
     used(id) {
-      connection.prepare('UPDATE materials SET uses=uses+1 WHERE id=?').run(id);
+      if (
+        !connection
+          .prepare('UPDATE materials SET uses=uses+1 WHERE id=? AND deleted_at IS NULL')
+          .run(id).changes
+      )
+        throw new CommandError('not_found', '素材不存在');
     },
-    remove(id) {
-      connection.prepare('DELETE FROM materials WHERE id=?').run(id);
+    trash(id, by) {
+      return connection
+        .prepare(
+          'UPDATE materials SET deleted_at=?, deleted_by=? WHERE id=? AND deleted_at IS NULL',
+        )
+        .run(new Date().toISOString(), by, id).changes;
+    },
+    restore(id) {
+      const row = connection
+        .prepare('SELECT id,kind,name FROM materials WHERE id=? AND deleted_at IS NOT NULL')
+        .get(id);
+      if (!row) return;
+      let name = row.name;
+      if (row.kind === 'pool') {
+        const taken = connection.prepare(
+          "SELECT 1 FROM materials WHERE kind='pool' AND deleted_at IS NULL AND name=?",
+        );
+        for (let n = 2; taken.get(name); n++) name = `${row.name} ${n}`;
+      }
+      connection
+        .prepare('UPDATE materials SET name=?,deleted_at=NULL,deleted_by=NULL WHERE id=?')
+        .run(name, id);
+      return { ...this.get(id), ...(name !== row.name ? { renamedFrom: row.name } : {}) };
+    },
+    purge(id) {
+      return id === undefined
+        ? connection.prepare('DELETE FROM materials WHERE deleted_at IS NOT NULL').run().changes
+        : connection.prepare('DELETE FROM materials WHERE id=? AND deleted_at IS NOT NULL').run(id)
+            .changes;
     },
   };
 }

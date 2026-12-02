@@ -112,7 +112,7 @@ it('rejects meaningful tags, near-spelling substitutions, additions and numerica
   expect(safeTidyChange('watercolro', 'watercolor', known)).toBe(true);
   expect(safeTidyChange('blue hair', 'glue hair', known)).toBe(false);
 });
-it('stores whole blocks, inserts an independent copy, counts successful uses and denies Agent deletion', async () => {
+it('stores whole blocks, inserts an independent copy, counts successful uses and moves Agent-deleted blocks to trash', async () => {
   const s = await setup();
   const { item } = await s.call('material.save', {
     tabId: s.tabId,
@@ -130,12 +130,14 @@ it('stores whole blocks, inserts an independent copy, counts successful uses and
     text: 'standing',
   });
   expect((await s.call('material.list')).items[0].blocks[0].content).toBe('flim grain, umbrela');
-  expect((await s.commands.dispatch('material.delete', { id: item.id }, 'agent')).ok).toBe(false);
   await expect(
     s.call('material.insert', { tabId: s.tabId, id: item.id, scope: 'missing' }),
   ).rejects.toThrow();
   expect((await s.call('material.list')).items[0].uses).toBe(1);
-  await s.call('material.delete', { id: item.id }, 'ui');
+  await s.call('material.delete', { id: item.id }, 'agent');
+  expect((await s.call('material.trash.list')).items).toMatchObject([
+    { id: item.id, deletedBy: 'agent' },
+  ]);
   expect((await s.call('material.list')).items).toEqual([]);
 });
 it('edits only material metadata, keeps trashed examples and copies labels independently of covers', async () => {
@@ -153,7 +155,7 @@ it('edits only material metadata, keeps trashed examples and copies labels indep
   const image = 'synthetic-material';
   database.updateProjects([image], { deleted: true });
   const meta = async (patch: object) =>
-    (await call('material.meta', { id: item.id, ...patch }, 'ui')).item;
+    (await call('material.meta', { id: item.id, ...patch }, 'agent')).item;
   const labels = ['合成', '测试'];
   expect(
     await meta({
@@ -180,13 +182,7 @@ it('edits only material metadata, keeps trashed examples and copies labels indep
   expect(await meta({ cover: null })).not.toHaveProperty('cover');
   await meta({ cover: image });
   expect(await meta({ examples: [] })).toEqual({ ...before, labels: [], examples: [] });
-  for (const name of [
-    'material.meta',
-    'material.vibes',
-    'vibe.import',
-    'vibe.rename',
-    'vibe.delete',
-  ])
+  for (const name of ['material.vibes', 'vibe.import'])
     expect(await commands.dispatch(name, {}, 'agent')).toMatchObject({
       ok: false,
       error: { code: 'forbidden' },

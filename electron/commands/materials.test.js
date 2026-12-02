@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { createMaterialStore, migrateMaterials } from '../materials.js';
+import { createMaterialStore, migrateMaterialTrash, migrateMaterials } from '../materials.js';
 import { materialCommands } from './materials.js';
 import { validateCommand } from './registry.js';
 import { parsePromptSection } from '../../src/lib/promptDocument.ts';
@@ -10,6 +10,7 @@ beforeEach(() => {
   connection = new DatabaseSync(':memory:');
   connection.exec('CREATE TABLE app_meta(key TEXT PRIMARY KEY,value TEXT)');
   migrateMaterials(connection, ':memory:');
+  migrateMaterialTrash(connection, ':memory:');
   store = createMaterialStore(connection);
   commands = materialCommands({ services: { database: { materials: store } } });
 });

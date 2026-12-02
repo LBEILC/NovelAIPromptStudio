@@ -73,7 +73,9 @@ const busyVerb = (op?: string) =>
         ? '重绘中'
         : op === 'outpaint'
           ? '扩图中'
-          : '生成中';
+          : op === 'variations'
+            ? '生成变体中'
+            : '生成中';
 
 /** 第几张；扩图按边分块时是第几块（"扩图中 1 / 2"） */
 const stepOf = (job: { index: number; count: number; blockIndex?: number; blockCount?: number }) =>

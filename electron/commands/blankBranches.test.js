@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { WorkbenchConnection } from '../../src/lib/workbenchConnection.ts';
 import { syncProjectPromptMetadata } from '../../src/lib/promptStructure.js';
 import { createCommands } from './index.js';
+import { deleteLibraryImages } from '../deleteLibraryImages.js';
 import { openDatabase } from '../database.js';
 import { openPreferences } from '../preferences.js';
 import { createBlankProject, readWorkbenchImage } from '../workbench.js';
@@ -432,7 +433,7 @@ it('deletes mainline versions with confirmation, cancels pending jobs and restor
     await call('branch.restore', { undo: single.undo });
     expect(database.versions.get(second.id).images[0].deleted).toBe(false);
     expect((await dispatch('trash.delete-permanently', { ids: [] })).error.code).toBe('forbidden');
-    expect((await dispatch('library.restore', { ids: [] })).error.code).toBe('forbidden');
+    expect((await dispatch('library.restore', { ids: [] })).error.code).toBe('invalid_input');
   }));
 
 it('rolls image and version deletion back when pruning or session persistence fails', () =>
@@ -467,7 +468,7 @@ it('invalidates cached library data before returning a restore result', () =>
     const id = leaf.images[0].projectId;
     database.updateProjects([id], { deleted: true });
     events.length = 0;
-    const result = await call('library.restore', { ids: [id] }, 'ui');
+    const result = await call('library.restore', { ids: [id] }, 'agent');
     expect(result.ok).toBe(true);
     expect(result.results.success).toEqual([id]);
     expect(database.loadProject(id).deleted_at).toBe('');
@@ -1501,3 +1502,50 @@ it.each(['branch.delete', 'version.delete', 'single', 'library.trash'])(
       }
     }),
 );
+
+it('serializes automatic purge, manual purge and restore while read-only trash IPC remains responsive', () =>
+  fixture(async ({ database, directory, call, services }) => {
+    const id = 'synthetic-expired';
+    const file = path.join(directory, id + '.png');
+    await fs.writeFile(file, 'synthetic');
+    database.insertProject({ ...createBlankProject(), id, image_path: file, thumbnail_path: '' });
+    database.trashProjects([id]);
+    const sql = new DatabaseSync(database.filePath);
+    try {
+      if (process.platform === 'win32') sql.exec('PRAGMA journal_mode=PERSIST');
+      sql.prepare("UPDATE projects SET deleted_at='2000-01-01' WHERE id=?").run(id);
+    } finally {
+      sql.close();
+    }
+    const entered = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    let active = 0,
+      peak = 0;
+    services.handlers = {
+      'trash.delete-permanently': async ({ ids }) => {
+        peak = Math.max(peak, ++active);
+        entered.resolve();
+        await resume.promise;
+        try {
+          return { ok: true, ...(await deleteLibraryImages(database, directory, ids)) };
+        } finally {
+          active--;
+        }
+      },
+    };
+    const sweep = call('settings.library.save', { trashAutoCleanup: true }, 'ui');
+    await entered.promise;
+    const manual = call('trash.delete-permanently', { ids: [id] }, 'ui');
+    const restore = call('library.restore', { ids: [id] }, 'ui');
+    try {
+      expect((await call('trash.size', {}, 'ui')).count).toBe(1);
+      expect(database.loadProject(id).deleted_at).toBeTruthy();
+    } finally {
+      resume.resolve();
+    }
+    await sweep;
+    expect((await manual).results.skipped).toEqual([id]);
+    expect((await restore).results.failed).toMatchObject([{ id }]);
+    expect(peak).toBe(1);
+    expect(database.loadProject(id)).toBeNull();
+  }));

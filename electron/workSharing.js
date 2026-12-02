@@ -1,12 +1,15 @@
+import { compactDetachedPurges } from './projectPurge.js';
 import crypto from 'node:crypto';
 
 // Additive migration: old snapshots and identifiers stay intact.
 export function createWorkSharing(connection, versions, atomic) {
   connection.exec(`
     CREATE TABLE IF NOT EXISTS saved_works (work_id TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS detached_image_purges (token TEXT NOT NULL, project_id TEXT NOT NULL, PRIMARY KEY(token,project_id));
     CREATE TABLE IF NOT EXISTS detached_images_undo (token TEXT PRIMARY KEY, payload TEXT NOT NULL);
   `);
   atomic(() => {
+    compactDetachedPurges(connection);
     if (connection.prepare('SELECT 1 FROM app_meta WHERE key=?').get('saved_works_v1')) return;
     // Older nonblank roots were durable works; keep them even if all generated
     // images were purged. Explicit pending-original flags still identify drafts.
@@ -30,7 +33,7 @@ export function createWorkSharing(connection, versions, atomic) {
   // Keep the original batch token for notification undo. A trash entry scopes
   // that same durable payload to one image, including records written by 060.
   const imageToken = (token, id) => `image:${JSON.stringify([token, id])}`;
-  function readUndo(undo) {
+  function undoKey(undo) {
     let token = undo,
       id;
     if (undo.startsWith('image:')) {
@@ -41,11 +44,28 @@ export function createWorkSharing(connection, versions, atomic) {
       }
       if (typeof token !== 'string' || typeof id !== 'string' || !id) throw Error('撤销记录不存在');
     }
+    return { token, id };
+  }
+  const journal = connection.prepare('SELECT project_id FROM detached_image_purges WHERE token=?');
+  function undoPayload(token, raw) {
+    const payload = JSON.parse(raw);
+    const removed = journal.all(token);
+    if (removed.length) {
+      const ids = new Set(removed.map((row) => row.project_id));
+      if (ids.has(payload.origin)) payload.origin = null;
+      payload.rows = payload.rows.filter((row) => !ids.has(row.project_id));
+      if (!payload.origin && !payload.rows.length) return null;
+    }
+    return payload;
+  }
+  function readUndo(undo) {
+    const { token, id } = undoKey(undo);
     const record = connection
       .prepare('SELECT payload FROM detached_images_undo WHERE token=?')
       .get(token);
     if (!record) return null;
-    const original = JSON.parse(record.payload);
+    const original = undoPayload(token, record.payload);
+    if (!original) return null;
     if (id && !imageIds(original).includes(id)) return null;
     const payload = id
       ? {
@@ -191,6 +211,11 @@ export function createWorkSharing(connection, versions, atomic) {
     return result;
   }
   return {
+    pendingDetachedPurges: () =>
+      connection
+        .prepare('SELECT DISTINCT project_id FROM detached_image_purges')
+        .all()
+        .map((row) => row.project_id),
     setWorkNameResolver: (resolve) => {
       resolveNames = resolve;
     },
@@ -199,30 +224,32 @@ export function createWorkSharing(connection, versions, atomic) {
     workRefs,
     detachedImages() {
       const names = resolveNames();
+      const live = connection.prepare("SELECT 1 FROM projects WHERE id=? AND deleted_at=''");
+      const version = connection.prepare('SELECT number FROM work_versions WHERE id=?');
+      const work = connection.prepare(
+        "SELECT json_extract(origin_json,'$.name') AS name FROM works WHERE id=?",
+      );
       return connection
         .prepare('SELECT token,payload FROM detached_images_undo ORDER BY rowid DESC')
         .all()
         .flatMap((record) => {
-          const payload = JSON.parse(record.payload);
+          const payload = undoPayload(record.token, record.payload);
+          if (!payload) return [];
+          const byId = new Map();
+          for (const row of payload.rows)
+            if (!byId.has(row.project_id)) byId.set(row.project_id, row);
+          const workName =
+            names.get(payload.workId) || work.get(payload.workId)?.name || payload.workName || '';
           return imageIds(payload).flatMap((id) => {
-            const image = connection
-              .prepare("SELECT 1 FROM projects WHERE id=? AND deleted_at=''")
-              .get(id);
-            if (!image) return [];
-            const row = payload.rows.find((r) => r.project_id === id);
+            if (!live.get(id)) return [];
+            const row = byId.get(id);
             return [
               {
                 undo: imageToken(record.token, id),
                 workId: payload.workId,
-                workName:
-                  names.get(payload.workId) ||
-                  versions.work(payload.workId)?.origin.name ||
-                  payload.workName ||
-                  '',
+                workName,
                 role: payload.origin === id ? 'origin' : 'version',
-                ...(payload.origin !== id
-                  ? { number: versions.getAny(row.version_id)?.number }
-                  : {}),
+                ...(payload.origin !== id ? { number: version.get(row.version_id)?.number } : {}),
                 detachedAt: payload.detachedAt || '',
                 imageId: id,
               },
@@ -233,23 +260,32 @@ export function createWorkSharing(connection, versions, atomic) {
     discardDetached(undos) {
       return atomic(() => {
         let discarded = 0;
-        for (const undo of new Set(undos)) {
-          const record = readUndo(undo);
+        const groups = new Map();
+        for (const undo of undos) {
+          const { token, id } = undoKey(undo);
+          if (!groups.has(token)) groups.set(token, new Set());
+          groups.get(token).add(id);
+        }
+        for (const [token, ids] of groups) {
+          const record = readUndo(token);
           if (!record) continue;
-          discarded += imageIds(record.payload).length;
-          consumeUndo(record);
+          const all = imageIds(record.payload);
+          if (ids.has(undefined)) {
+            discarded += all.length;
+            consumeUndo(record);
+          } else {
+            discarded += all.filter((id) => ids.has(id)).length;
+            const p = record.payload;
+            p.rows = p.rows.filter((r) => !ids.has(r.project_id));
+            if (ids.has(p.origin)) p.origin = null;
+            if (p.origin || p.rows.length)
+              connection
+                .prepare('UPDATE detached_images_undo SET payload=? WHERE token=?')
+                .run(JSON.stringify(p), token);
+            else consumeUndo(record);
+          }
         }
         return discarded;
-      });
-    },
-    discardDetachedImage(id) {
-      return atomic(() => {
-        for (const { token, payload } of connection
-          .prepare('SELECT token,payload FROM detached_images_undo')
-          .all()) {
-          if (imageIds(JSON.parse(payload)).includes(id))
-            consumeUndo(readUndo(imageToken(token, id)));
-        }
       });
     },
     detachImages(workId, imageIds) {
@@ -374,31 +410,26 @@ export function createWorkSharing(connection, versions, atomic) {
         return true;
       });
     },
-    retainedPaths(excludingProjectId, previouslyDeleted = []) {
-      const paths = new Set();
-      const add = (p) => {
-        for (const file of [p.image_path, p.thumbnail_path]) if (file) paths.add(file);
+    assetOwners() {
+      return {
+        projects: connection
+          .prepare(
+            `SELECT p.id,p.deleted_at,p.image_path,p.thumbnail_path,
+          live.project_id IS NOT NULL AS versionOwner FROM projects p
+          LEFT JOIN (SELECT DISTINCT i.project_id FROM version_images i
+            JOIN work_versions v ON v.id=i.version_id JOIN works w ON w.id=v.work_id
+            WHERE v.id NOT IN (SELECT version_id FROM deleted_versions)) live ON live.project_id=p.id`,
+          )
+          .all(),
+        roots: connection
+          .prepare(
+            `SELECT json_extract(v.snapshot_json,'$.image_path') AS image_path,
+          json_extract(v.snapshot_json,'$.thumbnail_path') AS thumbnail_path
+          FROM work_versions v JOIN works w ON w.id=v.work_id
+          WHERE v.parent_id IS NULL AND v.id NOT IN (SELECT version_id FROM deleted_versions)`,
+          )
+          .all(),
       };
-      for (const p of connection
-        .prepare('SELECT id,image_path,thumbnail_path FROM projects WHERE id != ?')
-        .all(excludingProjectId))
-        if (!previouslyDeleted.includes(p.id)) add(p);
-      for (const r of connection
-        .prepare(
-          `SELECT v.snapshot_json FROM work_versions v JOIN works w ON w.id=v.work_id
-        WHERE v.parent_id IS NULL AND v.id NOT IN (SELECT version_id FROM deleted_versions)`,
-        )
-        .all())
-        add(JSON.parse(r.snapshot_json));
-      for (const r of connection
-        .prepare(
-          `SELECT p.id,p.image_path,p.thumbnail_path FROM version_images i JOIN projects p ON p.id=i.project_id
-        JOIN work_versions v ON v.id=i.version_id JOIN works w ON w.id=v.work_id
-        WHERE v.id NOT IN (SELECT version_id FROM deleted_versions)`,
-        )
-        .all())
-        if (!previouslyDeleted.includes(r.id)) add(r);
-      return paths;
     },
   };
 }

@@ -18,6 +18,7 @@ export function WorkbenchEditor(p: EditorProps) {
     setEditing,
     guard,
     save,
+    saveMove,
     setSelected,
     lastClicked,
     openEditor,
@@ -96,7 +97,7 @@ export function WorkbenchEditor(p: EditorProps) {
     chosen,
     setEditing,
     guard,
-    save,
+    saveMove,
     setSelected,
   });
   const {
@@ -206,6 +207,7 @@ export function WorkbenchEditor(p: EditorProps) {
     countTags,
     negIndex,
     save,
+    saveMove,
     charScopes,
     textMode,
     chosen,

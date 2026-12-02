@@ -349,6 +349,12 @@ html[data-motion="off"] .spin { animation: none; }
 .mrow-name { font-weight: var(--fw-strong); }
 .mtype { flex: 0 0 auto; color: var(--text-3); font-size: var(--fs-caption); }
 .mrow-rename { flex: 0 1 calc(var(--popover-w) * 0.8); }
+/* 素材回收站：卡片和素材网格一样；Agent 删的在封面左下角标出来，不压文字卡的第一行，也不和右上角的"更多"、右下角的类型图标挤在一起 */
+.mtrash-cov { position: relative; }
+.mtrash .mtrash-by { position: absolute; left: var(--sp-1); bottom: calc(var(--sp-1) * 2); right: auto; top: auto; z-index: 1; padding: 0 var(--sp-1); border-radius: var(--r-tag); background: var(--surface); color: var(--text-2); font: var(--fs-caption)/var(--lh-caption) var(--font-mono); box-shadow: 0 0 0 var(--bw) var(--border); }
+.mdet-body .mtrash-lines { margin: 0; padding: 0; list-style: none; font: var(--fs-small)/var(--lh-small) var(--font-mono); color: var(--text); }
+.mdet-body .mtrash-lines li { padding: var(--sp-1) 0; overflow-wrap: anywhere; }
+.mdet-body .mtrash-lines li + li { border-top: var(--bw) solid var(--divider); }
 /* 顶部按标签筛选：一排安静的小按钮，选中的用底色；放不下就换行 */
 .mfilter { display: flex; flex-wrap: wrap; gap: var(--sp-1); padding: 0 var(--sp-5) var(--sp-3); }
 .mf-it { display: inline-flex; align-items: center; gap: var(--sp-1); height: var(--ctl-sm); padding: 0 var(--ctl-pad-x); border: 0; border-radius: var(--r-ctl); background: transparent; color: var(--text-2); font-size: var(--fs-small); white-space: nowrap; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }

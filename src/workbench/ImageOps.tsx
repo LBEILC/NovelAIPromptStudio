@@ -1,6 +1,7 @@
-// 放大和增强（doc/design.md 2.34，1.8）：舞台下面操作条上的两个按钮，各自一个小浮层。
+// 放大、增强（doc/design.md 2.34，1.8）和变体（2.52）：舞台下面操作条上的三个按钮，各自一个小浮层。
 // 放大不用调东西，只写结果尺寸和价格；增强选幅度（1–5）、放大档位（这张图能用的才列出来）和步数
-// （默认取参数面板的步数）。结果都是新的一版，接在这张图所在那一版下面；进度走生成队列。
+// （默认取参数面板的步数）；变体只选张数（默认 3），强度和噪声固定为 0.8 / 0.1。
+// 结果都是新的一版，接在这张图所在那一版下面；进度走生成队列。
 import { useEffect, useState } from 'react';
 import { Icon, Seg, Stepper } from '../kit/controls';
 import { Pop } from '../kit/layer';
@@ -11,7 +12,7 @@ import { FREE_STEPS, MEDIUM_FIXED, MODEL_CAPS, PARAMETER_LIMITS } from '../share
 import type { ImageProject } from '../shared/types';
 import { useGeneration } from '../state/generation';
 
-type Op = 'upscale' | 'enhance';
+type Op = 'upscale' | 'enhance' | 'variations';
 type Estimate = Awaited<ReturnType<typeof invokeUI<'generate.estimate-op'>>>;
 const SCALE_NAME: Record<string, string> = { '1': '1x', '1.5': '1.5x', '2': '2x', max: 'Max' };
 const SCALE_TIP: Record<string, string> = {
@@ -20,6 +21,8 @@ const SCALE_TIP: Record<string, string> = {
   '2': '宽高各 2 倍',
   max: '尽可能放大到约 300 万像素',
 };
+/** 变体张数默认 3（和 NovelAI 网页一致），每张一次单图请求 */
+const VARIATIONS_DEFAULT = 3;
 const MAGNITUDE_TIP = ['强度 0.2', '强度 0.4', '强度 0.5', '强度 0.6', '强度 0.7，噪声 0.1'];
 
 /** 参数面板上显示的步数（Medium 固定 14 步，和参数面板一致） */
@@ -55,6 +58,8 @@ export function ImageOps({
   const relay = useGeneration().settings.connection === 'relay';
   const [magnitude, setMagnitude] = useState<'1' | '2' | '3' | '4' | '5'>('2');
   const [scale, setScale] = useState<string>('1.5');
+  // 变体张数：同一次运行里记住上次选的
+  const [count, setCount] = useState(VARIATIONS_DEFAULT);
   const [est, setEst] = useState<Estimate | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -79,7 +84,9 @@ export function ImageOps({
       op: open,
       ...(open === 'enhance'
         ? { magnitude: Number(magnitude) as 1 | 2 | 3 | 4 | 5, scale: scaleValue(scale) }
-        : {}),
+        : open === 'variations'
+          ? { count }
+          : {}),
       ...sendSteps,
     })
       .then((r) => {
@@ -95,7 +102,7 @@ export function ImageOps({
     return () => {
       live = false;
     };
-  }, [open, tabId, imageId, magnitude, scale, steps, stepsOk]);
+  }, [open, tabId, imageId, magnitude, scale, steps, stepsOk, count]);
   useEffect(() => {
     if (!open) setEst(null);
   }, [open]);
@@ -104,6 +111,8 @@ export function ImageOps({
     setBusy(true);
     try {
       if (open === 'upscale') await invokeUI('generate.upscale', { tabId, imageId });
+      else if (open === 'variations')
+        await invokeUI('generate.variations', { tabId, imageId, count });
       else
         await invokeUI('generate.enhance', {
           tabId,
@@ -125,8 +134,10 @@ export function ImageOps({
       ? '中转站按张计费'
       : est.free
         ? '免费'
-        : `${est.anlas} Anlas`;
-  const size = est ? `${est.width} × ${est.height}` : '…';
+        : open === 'variations' && est.count > 1 && est.perImage
+          ? `${est.anlas} Anlas（每张 ${est.perImage}）`
+          : `${est.anlas} Anlas`;
+  const size = est?.width ? `${est.width} × ${est.height}` : '…';
   const fixed = !!est?.stepsFixed;
   const shownSteps = fixed ? MEDIUM_FIXED.steps : (steps ?? est?.steps ?? FREE_STEPS);
   const source = est?.sourceSteps;
@@ -179,6 +190,7 @@ export function ImageOps({
     <>
       {button('upscale', 'expand-diagonal-line', '放大')}
       {button('enhance', 'magic-line', '增强')}
+      {button('variations', 'stack-line', '变体')}
       <Pop
         open={open === 'upscale'}
         onClose={() => onOpen('')}
@@ -271,6 +283,44 @@ export function ImageOps({
           <span className="mono">{size}</span>
         </div>
         {foot('增强')}
+      </Pop>
+      <Pop
+        open={open === 'variations'}
+        onClose={() => onOpen('')}
+        anchor='[data-trigger="op-variations"]'
+        trigger='[data-trigger="op-variations"]'
+        place="above-left"
+        enter="pop-up"
+        className="popover op-pop"
+        label="生成变体"
+      >
+        <div className="op-h">
+          <b>生成变体</b>
+          <span className="help">
+            以此图为底图，使用其所在版本的提示词和参数生成相似的新图；强度 0.8、噪声 0.1，每张 Seed
+            随机，结果为新版本
+          </span>
+        </div>
+        <div className="frow">
+          <span className="label">张数</span>
+          <Stepper
+            label="张数"
+            value={count}
+            step={1}
+            min={1}
+            max={100}
+            digits={0}
+            fallback={VARIATIONS_DEFAULT}
+            onChange={(v) => setCount(Math.max(1, Math.round(v)))}
+          />
+        </div>
+        <div className="op-size">
+          {from && from !== size && <span className="mono muted">{from}</span>}
+          {from && from !== size && <Icon name="arrow-right-line" />}
+          <span className="mono">{size}</span>
+          <span className="muted">· {count} 张</span>
+        </div>
+        {foot('生成变体')}
       </Pop>
     </>
   );

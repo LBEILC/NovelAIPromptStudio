@@ -93,7 +93,7 @@ export async function clientChecks({ h, doubles, mode }) {
   await h.click('工作台', 'document.querySelector(".tb")');
   const fixtures = await createWorkbenchFixtures(path.join(mode.root, 'client-fixtures'));
   doubles.selections.push({ canceled: false, filePaths: [fixtures[0]] });
-  await h.click('打开图片', 'document.querySelector(".tb")');
+  await h.key('i', process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
   await h.wait('!!document.querySelector(".prose")');
 
   await h.check(

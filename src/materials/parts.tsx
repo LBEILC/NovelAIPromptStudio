@@ -44,8 +44,6 @@ export const sp = (n: string) => (/^[A-Za-z]/.test(n) ? ` ${n} ` : n);
 
 export type Part = 'self' | 'negative' | number;
 
-export const UNDO_MS = 5000;
-
 // ---------- 示例图片：按图片 id 读缩略图和名称，读过的记下来 ----------
 /** thumb、image 是文件路径；rec 是图片记录，决定要不要模糊（2.37） */
 export type Example = {

@@ -62,7 +62,7 @@ export async function runCommandBenchmark({ mode, database, createWindow, prefer
     await e("window.studio.invoke('workbench.list', {})");
     for (const file of files) {
       doubles.selections.push({ canceled: false, filePaths: [file] });
-      await h.click('打开图片', 'document.querySelector(".tb")');
+      await h.key('i', process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
       await h.wait(
         `document.querySelectorAll('.tabs [data-tab]').length===${files.indexOf(file) + 1}`,
       );

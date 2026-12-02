@@ -47,6 +47,11 @@ export function mergePortablePreferences(current, incoming) {
   for (const key of [...Object.keys(portable), 'onboardingDone', 'featuresSeen'])
     delete result[key];
   Object.assign(result, portablePreferences(incoming));
+  if (current.generation?.agentQueueControl !== undefined)
+    result.generation = {
+      ...result.generation,
+      agentQueueControl: current.generation.agentQueueControl,
+    };
   if (current.library?.assetsDirectory)
     result.library = { ...result.library, assetsDirectory: current.library.assetsDirectory };
   if (current.productivity?.recentImageDirectory)

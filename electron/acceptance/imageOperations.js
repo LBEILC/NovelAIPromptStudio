@@ -24,7 +24,7 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
   );
   const tabId = (await invoke('workbench.list')).activeTabId;
   const current = async () => (await invoke('workbench.get', { tabId })).tab;
-  const generated = async (action) => {
+  const generated = async (action, count = 1) => {
     const before = new Set((await invoke('generate.status')).jobs.map((j) => j.id));
     const versionIds = new Set((await invoke('version.list', { tabId })).versions.map((v) => v.id));
     await action();
@@ -43,8 +43,8 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
       '图片操作成功且结果入库',
       () =>
         job.state === 'completed' &&
-        job.images.length === 1 &&
-        !!database.loadProject(job.images[0]),
+        job.images.length === count &&
+        job.images.every((id) => !!database.loadProject(id)),
     );
     await wait(
       `document.querySelector('[data-key="ver-${job.versionId}"]')?.classList.contains('on') && document.querySelector('.stage .canvas img')?.naturalWidth>0`,
@@ -91,6 +91,10 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
   await check(
     '舞台右键提供放大增强和底图入口',
     `['放大…','增强…','设为底图'].every(t=>[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes(t)))`,
+  );
+  await check(
+    '舞台右键提供生成变体入口',
+    `[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent.includes('生成变体…'))`,
   );
   await h.key('Escape');
   await e('document.querySelector("[data-trigger=op-upscale]").click()');
@@ -161,6 +165,25 @@ export async function imageOperationChecks({ h, mode, doubles, database, generat
       enhanced.operationDetails?.steps === 32 &&
       version.project.params.steps === 32 &&
       (await current()).project.params.steps === 32
+    );
+  });
+  await selectSource();
+  await e('document.querySelector("[data-trigger=op-variations]").click()');
+  const variationReady = `document.querySelector('${pop} .op-foot button:enabled')?.textContent.trim()==='生成变体'`;
+  await wait(variationReady);
+  await check(
+    '变体默认三张、显示估价且可生成',
+    `document.querySelector('${pop} [aria-label="张数"]')?.textContent.trim()==='3' && !!document.querySelector('${pop} .op-price b')?.textContent.trim() && ${variationReady}`,
+  );
+  const varied = await generated(() => click('生成变体', `document.querySelector('${pop}')`), 3);
+  await check('三张变体归入源版本下带变体标签的新版本', async () => {
+    const version = database.versions.get(varied.versionId);
+    return (
+      version.parentId === source.versionId &&
+      version.images.length === 3 &&
+      (await e(
+        `document.querySelector('[data-key="ver-${varied.versionId}"] .src')?.textContent==='变体'`,
+      ))
     );
   });
   await selectSource();

@@ -285,7 +285,6 @@ export function WorkbenchTabs(p: TabsProps) {
           {
             label: '新建空白作品',
             icon: 'file-add-line',
-            disabled: generation.settings.hasToken ? false : '请先设置 NovelAI 持久令牌',
             onSelect: p.onNewBlank,
           },
           'sep' as const,
@@ -414,14 +413,10 @@ export function WorkbenchTabs(p: TabsProps) {
       <button
         className="tab add"
         data-enter="fade"
-        aria-label={generation.settings.hasToken ? '新建空白作品' : '打开图片'}
-        data-tip={
-          generation.settings.hasToken
-            ? '新建空白作品 · 右键可打开图片'
-            : '打开图片 · 右键选择打开方式'
-        }
+        aria-label="新建空白作品"
+        data-tip="新建空白作品 · 右键可打开图片"
         data-feature="new-blank"
-        onClick={generation.settings.hasToken ? p.onNewBlank : p.onChooseImage}
+        onClick={p.onNewBlank}
         onContextMenu={(e) => {
           e.preventDefault();
           setMenu({ at: [e.clientX, e.clientY], tab: null });

@@ -6,6 +6,7 @@ import { serializePromptSection } from '../../lib/promptDocument';
 import { addPromptCharacter } from '../../lib/promptStructure.js';
 import { moveTags } from '../edits';
 import { reparseSection, replaceSection, scopeLabel } from '../model';
+import { isRandomBlock } from '../RandomBlock';
 import { TextSection } from '../TextSection';
 import type { usePromptDrag } from './drag';
 import type { usePromptRendering } from './rendering';
@@ -46,6 +47,7 @@ export function usePromptDocumentView({
   countTags,
   negIndex,
   save,
+  saveMove,
   charScopes,
   textMode,
   chosen,
@@ -89,6 +91,7 @@ export function usePromptDocumentView({
   | 'countTags'
   | 'negIndex'
   | 'save'
+  | 'saveMove'
   | 'charScopes'
   | 'textMode'
   | 'chosen'
@@ -476,38 +479,32 @@ export function usePromptDocumentView({
   );
   // 提示词 / 参数 / 参考：换内容时旧的淡出、新的淡入；提示词一直挂着（编辑的状态不丢）
   const paneSwap = useSwap(p.pane || null, (v) => v?.key || 'prompt');
+  // 操作条"移动到"：列出所有节，正面在前、负面在后，中间一条分隔线；正面和负面可以混着选（doc/design.md 2.14）
   const moveTargets: MenuEntry[] = (() => {
     if (!chosen.length) return [];
-    const pol = doc.scopes[chosen[0].section].scope.polarity;
-    if (chosen.some((e) => doc.scopes[e.section].scope.polarity !== pol))
-      return [{ label: '正面与负面 Tag 不可同时移动', disabled: true }];
-    return doc.scopes.flatMap((section, si) =>
-      section.scope.polarity !== pol
-        ? []
-        : !section.blocks.some((b) => b.type === 'tags')
-          ? // 还没有 Tag 块的节（例如空角色）：移过去成为它的第一块
-            [
-              {
-                label: `${scopeLabel(section)} · 新的一块`,
-                onSelect: () =>
-                  guard(() => {
-                    save(moveTags(doc, chosen, { section: si, block: -1 }));
-                    setSelected([]);
-                  }),
-              },
-            ]
-          : section.blocks
-              .map((b, bi) => ({ b, bi }))
-              .filter(({ b }) => b.type === 'tags')
-              .map(({ b, bi }) => ({
-                label: `${scopeLabel(section)}${section.blocks.length > 1 ? ` · TAG 块${b.displayLabel || b.label ? ` · ${b.displayLabel || b.label}` : ` ${bi + 1}`}` : ''}`,
-                onSelect: () =>
-                  guard(() => {
-                    save(moveTags(doc, chosen, { section: si, block: bi }));
-                    setSelected([]);
-                  }),
-              })),
-    );
+    const move = (si: number, bi: number) =>
+      guard(() => {
+        saveMove(moveTags(doc, chosen, { section: si, block: bi }), chosen, si);
+        setSelected([]);
+      });
+    const items = (pol: 'prompt' | 'undesired'): MenuEntry[] =>
+      doc.scopes.flatMap((section, si) =>
+        section.scope.polarity !== pol
+          ? []
+          : !section.blocks.some((b) => b.type === 'tags' && !isRandomBlock(b))
+            ? // 还没有 Tag 块的节（例如空角色）：移过去成为它的第一块
+              [{ label: `${scopeLabel(section)} · 新的一块`, onSelect: () => move(si, -1) }]
+            : section.blocks
+                .map((b, bi) => ({ b, bi }))
+                .filter(({ b }) => b.type === 'tags' && !isRandomBlock(b))
+                .map(({ b, bi }) => ({
+                  label: `${scopeLabel(section)}${section.blocks.length > 1 ? ` · TAG 块${b.displayLabel || b.label ? ` · ${b.displayLabel || b.label}` : ` ${bi + 1}`}` : ''}`,
+                  onSelect: () => move(si, bi),
+                })),
+      );
+    const pos = items('prompt'),
+      neg = items('undesired');
+    return pos.length && neg.length ? [...pos, 'sep', ...neg] : [...pos, ...neg];
   })();
   const [moveMenu, setMoveMenu] = useState(false);
   const docks = useExitList(chosen.length && !textMode ? ['sel'] : [], (k) => k);

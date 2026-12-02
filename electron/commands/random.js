@@ -129,9 +129,10 @@ export function randomCommands({ services, store, tab, edit, locate, unlocked, e
       emit?.();
       return { item };
     },
-    'material.pool.delete': ({ id }) => {
+    'material.pool.delete': ({ id }, { source }) => {
       pool(id);
-      db.remove(id);
+      db.trash(id, source === 'agent' ? 'agent' : 'ui');
+      emit?.({ poolsChanged: true });
       return {};
     },
     'material.pool.entry.add': ({ id, text, chance }) => {

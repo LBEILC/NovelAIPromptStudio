@@ -105,6 +105,7 @@ export function useGallerySelection({
   }, [visibleGroups]);
 
   useEffect(() => {
+    if (galleryUpdating) return;
     if (!previewGroup && previewProjectId) {
       setPreviewGroupId('');
       setPreviewProjectId('');
@@ -116,7 +117,7 @@ export function useGallerySelection({
     ) {
       setPreviewProjectId(previewGroup.cover?.id || '');
     }
-  }, [previewGroup, previewGroupId, previewProjectId]);
+  }, [galleryUpdating, previewGroup, previewGroupId, previewProjectId]);
   return {
     selectedProjectIds,
     previewGroup,

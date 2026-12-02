@@ -1,6 +1,8 @@
 // 第二层：参数与参考（1.4，doc/design.md 2.26；事实依据 doc/research/1.4-1.5-接口调研.md 第 1–5、7 节）。
 // 界面和命令层共用这一份：模型能力表、参数和参考图的数据形状。只放数据，不放逻辑。
 
+import type { CharPoint } from './positions';
+
 /** 能生成的六个模型（API 名称）。V5 Full 的 Effort Medium 不是单独的一项，是 effort: 'Medium' */
 export type ModelId =
   | 'nai-diffusion-5-full'
@@ -20,8 +22,8 @@ export type Sampler =
 export type NoiseSchedule = 'karras' | 'exponential' | 'polyexponential';
 export type QualityPreset = 'None' | 'Standard' | 'Light';
 export type UcPreset = 'Heavy' | 'Light' | 'Furry Focus' | 'Human Focus' | 'None';
-/** 角色位置：5×5 的格子，A1 到 E5（列 A–E 从左到右，行 1–5 从上到下） */
-export type GridCell = `${'A' | 'B' | 'C' | 'D' | 'E'}${1 | 2 | 3 | 4 | 5}`;
+/** 角色位置的坐标和格号见 ./positions（V5 任意一点，V4 和 V4.5 是 5×5 的格心） */
+export type { CharPoint, GridCell } from './positions';
 
 export interface ModelCaps {
   id: ModelId;
@@ -209,8 +211,11 @@ export interface GenerationSettings {
   uc: UcPreset;
   /** 由 AI 选择角色位置 */
   aiPositions: boolean;
-  /** 关掉 aiPositions 后每个角色的格子，键是角色 id */
-  positions: Record<string, GridCell>;
+  /**
+   * 关掉 aiPositions 后每个角色的位置，键是角色 id。存用户放的那一点，不按模型取整：
+   * V4 和 V4.5 发送时才换成格心，切回 V5 还是原来的点。旧草稿的格号读取时换成格心
+   */
+  positions: Record<string, CharPoint>;
 }
 
 /** 一个 Vibe（参考图的气氛） */

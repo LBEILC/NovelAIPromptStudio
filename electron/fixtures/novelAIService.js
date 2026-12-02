@@ -42,6 +42,7 @@ export async function startFakeNovelAI() {
   const state = {
     requests: [],
     requestKeys: [],
+    models: ['nai-diffusion-5-full', 'nai-diffusion-4-5-full', 'nai-diffusion-5-full-inpainting'],
     logs: [],
     logKeys: [],
     encodes: [],
@@ -98,11 +99,7 @@ export async function startFakeNovelAI() {
       res.setHeader('Content-Type', 'application/json');
       res.end(
         JSON.stringify({
-          data: [
-            { id: 'nai-diffusion-5-full' },
-            { id: 'nai-diffusion-4-5-full' },
-            { id: 'nai-diffusion-5-full-inpainting' },
-          ],
+          data: state.models.map((id) => ({ id })),
         }),
       );
       return;

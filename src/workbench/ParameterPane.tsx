@@ -12,13 +12,13 @@ import {
   PARAMETER_LIMITS,
   SAMPLERS,
   type GenerationSettings,
-  type GridCell,
 } from '../shared/params';
+import { fitGenerationSize } from '../shared/generationSize';
+import { minPositionCharacters } from '../shared/positions';
 import type { ImageProject } from '../shared/types';
 import { useGeneration } from '../state/generation';
 import { Drop, Row, modelName, same, samplerName, useEdit } from './parameterControls';
-
-export const COLS = ['A', 'B', 'C', 'D', 'E'] as const;
+import { PositionBoard } from './PositionBoard';
 
 export function ParamsPane({
   tab,
@@ -44,6 +44,11 @@ export function ParamsPane({
   const vn = base?.name || '原图';
   const chars = tab.project?.prompt_structure.characters || [];
   const keptList = tab.project?.keptParameters || [];
+  // 角色位置：画布按实际发送的尺寸显示；V4 和 V4.5 至少两个角色才能指定（和官方客户端一致）
+  const minChars = minPositionCharacters(p.model);
+  const canPlace = chars.length >= minChars;
+  const meta = tab.project?.metadata;
+  const size = fitGenerationSize(meta?.width || 832, meta?.height || 1216);
   const f = (k: keyof GenerationSettings) => !same(p[k], b[k]);
   const reset = (k: keyof GenerationSettings) => () => void setParams({ [k]: b[k] });
   const row = (
@@ -253,53 +258,26 @@ export function ParamsPane({
             b.aiPositions ? '开启' : '关闭',
             <Switch
               label="由 AI 选择位置"
-              on={p.aiPositions}
+              on={p.aiPositions || !canPlace}
+              disabled={!canPlace}
               onChange={(aiPositions) => void setParams({ aiPositions })}
             />,
-            '关闭后逐个指定',
+            canPlace
+              ? '关闭后逐个指定'
+              : `${caps?.name || '此模型'} 至少 ${minChars} 个角色才能指定位置`,
           )}
-          <Expand open={!p.aiPositions}>
-            {chars.map((c) => {
-              const cur = p.positions[c.id] || 'C3';
-              const was = b.aiPositions ? 'AI 选择' : b.positions[c.id] || 'C3';
-              return (
-                <Row
-                  key={c.id}
-                  label={c.label}
-                  changed={!p.aiPositions && cur !== was}
-                  baseText={was}
-                  baseName={vn}
-                  onReset={() =>
-                    void setParams({
-                      positions: { ...p.positions, [c.id]: b.positions[c.id] || 'C3' },
-                    })
-                  }
-                >
-                  <span className="posgrid" role="radiogroup" aria-label={`${c.label} 的位置`}>
-                    {[1, 2, 3, 4, 5].flatMap((r) =>
-                      COLS.map((x) => {
-                        const cell = `${x}${r}` as GridCell;
-                        return (
-                          <i
-                            key={cell}
-                            role="radio"
-                            aria-checked={cell === cur}
-                            aria-label={cell}
-                            data-tip={cell}
-                            className={cell === cur ? 'on' : ''}
-                            onClick={() =>
-                              cell !== cur &&
-                              void setParams({ positions: { ...p.positions, [c.id]: cell } })
-                            }
-                          />
-                        );
-                      }),
-                    )}
-                  </span>
-                  <span className="mono muted pos-v">{cur}</span>
-                </Row>
-              );
-            })}
+          <Expand open={canPlace && !p.aiPositions}>
+            <PositionBoard
+              model={p.model}
+              modelLabel={caps?.name || modelName(p.model)}
+              size={size}
+              chars={chars}
+              positions={p.positions}
+              basePositions={b.positions}
+              baseAi={b.aiPositions}
+              baseName={vn}
+              onPlace={(id, point) => setParams({ positions: { ...p.positions, [id]: point } })}
+            />
           </Expand>
         </>
       ) : (

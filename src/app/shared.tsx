@@ -6,7 +6,9 @@ import { isImportActive } from '../lib/importProgress.js';
 import { previewInvoke } from '../lib/previewCommands.js';
 import { CATEGORY_LABELS, CATEGORY_OPTIONS } from '../lib/prompt.js';
 import type { StudioApi } from '../shared/ipc';
-import type { ImportProgress } from '../shared/types';
+import type { ImageProject, ImportProgress } from '../shared/types';
+import { DropZones } from '../workbench/DropZones';
+import type { DragState } from '../workbench/dropActions';
 import type { EditorProps } from '../workbench/Prompt';
 export type Editable = HTMLElement &
   Partial<
@@ -104,11 +106,14 @@ export function ImportExperience({
   progress,
   target,
   onCancel,
+  tab,
 }: {
-  dragState: { active: boolean; valid?: boolean };
+  dragState: DragState;
   progress: LocalImportProgress | null;
   target: string;
   onCancel: () => void;
+  /** 工作台已打开标签页时拖图分区选择动作（doc/design.md 2.14）；空工作台照旧直接打开 */
+  tab?: { project: ImageProject | null } | null;
 }) {
   const importing = isImportActive(progress);
   const last = useRef(progress);
@@ -119,7 +124,9 @@ export function ImportExperience({
   const workbench = target === 'workbench';
   return (
     <>
-      {dragState.active && (
+      {dragState.active && workbench && dragState.valid && tab ? (
+        <DropZones state={dragState} project={tab.project} />
+      ) : dragState.active ? (
         <div className="dropzone app-drop" data-enter="fade">
           {dragState.valid
             ? workbench
@@ -129,7 +136,7 @@ export function ImportExperience({
               ? '仅支持打开 PNG、JPG、WEBP 图片'
               : '仅支持导入 PNG、JPG、WEBP 图片和 ZIP'}
         </div>
-      )}
+      ) : null}
       <div className="dock app-dock">
         <Presence show={importing}>
           {(leaving) => (

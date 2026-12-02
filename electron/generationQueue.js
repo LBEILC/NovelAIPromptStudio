@@ -2,6 +2,24 @@ import crypto from 'node:crypto';
 import { activeJob, recentJobs, publicGenerationJob } from './generationStorage.js';
 import { CommandError } from './commands/registry.js';
 
+export function bindJobOriginal(job, originalId, image) {
+  if (job.operationDetails?.sourceProjectId === originalId) {
+    job.operationDetails.sourceProjectId = image.id;
+    job.operationPath = image.image_path;
+  }
+  const base = job.project.references?.base;
+  if (base?.projectId === originalId) base.projectId = image.id;
+  if (job.project.id === originalId) {
+    Object.assign(job.project, {
+      id: image.id,
+      image_path: image.image_path,
+      thumbnail_path: image.thumbnail_path,
+    });
+  }
+  job.originalPending = false;
+  delete job.originalId;
+}
+
 // One worker for the entire application. The worker never retries a request itself.
 export function createGenerationQueue({
   generate,
@@ -12,13 +30,17 @@ export function createGenerationQueue({
   balance,
   beforeEach = () => true,
   initial = [],
-  // TODO(design): Keep the UI undo notice within this 10-second recovery window.
-  undoDuration = 10000,
+  undoDuration = 10_000,
   changed = () => {},
   persist = () => {},
 }) {
   const jobs = recentJobs(initial, 100);
   let paused = false;
+  let agentControl = null;
+  function recordControl(source, action, jobIds = []) {
+    if (source === 'agent')
+      agentControl = { id: crypto.randomUUID(), action, jobIds, at: new Date().toISOString() };
+  }
   const removed = new Map();
   let running = false;
   let closed = false;
@@ -75,9 +97,16 @@ export function createGenerationQueue({
               try {
                 before = balance ? await balance().catch(() => NaN) : undefined;
                 await prepare(job);
-                if (closed || paused || job.stop) return;
+                if (closed || paused || job.stop || job.state === 'pending') return;
                 const request = structuredClone(job.request);
-                if (!job.fixedSeed) request.parameters.seed = crypto.randomInt(0, 0x100000000);
+                if (!job.fixedSeed) {
+                  do {
+                    request.parameters.seed = crypto.randomInt(
+                      request.action === 'img2img' ? 1 : 0,
+                      0x100000000,
+                    );
+                  } while (job.variationSeeds?.includes(request.parameters.seed));
+                }
                 if (request.action === 'img2img') {
                   request.parameters.seed ||= 1;
                   request.parameters.extra_noise_seed = request.parameters.seed - 1;
@@ -110,6 +139,7 @@ export function createGenerationQueue({
                 } else {
                   const image = await accept(job, png, request.parameters.seed);
                   job.images.push(image);
+                  job.variationSeeds?.push(request.parameters.seed);
                 }
                 job.completed++;
               } catch (error) {
@@ -142,7 +172,7 @@ export function createGenerationQueue({
             }
           }
           publish();
-          if (job.state === 'failed') break;
+          if (job.state === 'failed' || job.state === 'pending') break;
         }
         if (!['failed', 'pending'].includes(job.state))
           job.state = job.skipped
@@ -215,13 +245,20 @@ export function createGenerationQueue({
         ? publicJob(find(id))
         : publicJobs(
             recentJobs(
-              jobs.filter((j) => !j.removed),
+              jobs.filter((j) => !j.removed || j.endedBy === 'agent'),
               limit,
             ),
           );
     },
     retainedJobs() {
       return publicJobs(jobs);
+    },
+    bindOriginal(workId, originalId, image) {
+      for (const job of jobs) {
+        if (job.workId !== workId || !activeJob(job)) continue;
+        bindJobOriginal(job, originalId, image);
+      }
+      publish();
     },
     confirm(ids) {
       for (const id of ids) {
@@ -239,12 +276,17 @@ export function createGenerationQueue({
     get paused() {
       return paused;
     },
-    pause() {
+    get agentControl() {
+      return agentControl;
+    },
+    pause(source) {
       paused = true;
+      recordControl(source, 'pause');
       publish();
     },
-    resume() {
+    resume(source) {
       paused = false;
+      recordControl(source, 'resume');
       publish();
       void drain();
     },
@@ -256,6 +298,7 @@ export function createGenerationQueue({
       if (
         !Number.isSafeInteger(count) ||
         count < job.completed ||
+        (job.operation === 'variations' && count > 100) ||
         (job.state === 'queued' && count < 1)
       )
         throw new Error('张数无效');
@@ -293,10 +336,10 @@ export function createGenerationQueue({
       jobs.splice(target ? jobs.indexOf(target) : jobs.length, 0, job);
       publish();
     },
-    cancel(ids) {
+    cancel(ids, source) {
       const undo = [];
-      for (const id of ids) {
-        const job = find(id);
+      for (const job of ids.map(find)) {
+        const id = job.id;
         if (['pending', 'queued', 'failed'].includes(job.state)) {
           const entry = { id, index: jobs.indexOf(job), count: job.count, state: job.state };
           removed.set(id, { ...entry, job, before: jobs[jobs.indexOf(job) + 1]?.id });
@@ -310,9 +353,20 @@ export function createGenerationQueue({
           timer.unref?.();
           removed.get(id).timer = timer;
           job.state = 'canceled';
+          if (source === 'agent') job.endedBy = 'agent';
+          else delete job.endedBy;
           undo.push(entry);
-        } else if (job.state === 'generating' && job.operation === 'outpaint') job.stop = true;
+        } else if (job.state === 'generating' && job.operation === 'outpaint' && !job.stop) {
+          job.stop = true;
+          if (source === 'agent') job.endedBy = 'agent';
+        }
       }
+      if (undo.length)
+        recordControl(
+          source,
+          'cancel',
+          undo.map((entry) => entry.id),
+        );
       publish();
       return undo;
     },
@@ -324,6 +378,7 @@ export function createGenerationQueue({
       entry.job.undoAvailable = false;
       entry.job.removed = false;
       entry.job.state = entry.state;
+      delete entry.job.endedBy;
       const next = jobs.findIndex((j) => j.id === entry.before);
       const active = jobs.findIndex((j) => j.state === 'generating');
       jobs.splice(
@@ -335,10 +390,12 @@ export function createGenerationQueue({
       publish();
       void drain();
     },
-    stop(id) {
+    stop(id, source) {
       const job = find(id);
+      if (source === 'agent' && activeJob(job) && !job.stop) job.endedBy = 'agent';
       job.stop = true;
       if (job.state === 'queued') job.state = 'canceled';
+      recordControl(source, 'stop', [id]);
       publish();
     },
     retry(id) {
@@ -347,6 +404,7 @@ export function createGenerationQueue({
       // Keep the original remaining slots when retrying.
       job.continuous = false;
       job.stop = false;
+      delete job.endedBy;
       job.error = '';
       delete job.errorCode;
       delete job.errorDetails;

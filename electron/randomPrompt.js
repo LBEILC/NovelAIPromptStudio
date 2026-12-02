@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { reparseSection } from '../src/workbench/model.ts';
 import { syncProjectPromptMetadata } from '../src/lib/promptStructure.js';
 import {
   randomMarkers,
@@ -112,4 +113,30 @@ export function resolveRandomProject(project, pools, rng) {
   const resolved = promptDocumentProject(doc);
   resolved.prompt_structure.block_annotations = project.prompt_structure?.block_annotations;
   return { project: syncProjectPromptMetadata(resolved), record };
+}
+
+// Replay the selected image's draws even if its pools have since changed or disappeared.
+export function freezeRandomPrompt(project, record) {
+  const doc = createPromptDocument(project);
+  let changed = false;
+  for (const section of doc.scopes) {
+    const original = serializePromptSection(section);
+    const text = original.replace(randomMarkerPattern(), (source, start) => {
+      const draw = record?.blocks?.find(
+        (b) => b.scope === section.scope.key && b.start === start && b.source === source,
+      );
+      if (typeof draw?.text !== 'string')
+        throw new Error('此图的随机块抽取结果已丢失，无法生成变体');
+      return draw.text;
+    });
+    if (text !== original) {
+      Object.assign(section, reparseSection(section, text));
+      changed = true;
+    }
+  }
+  if (!changed) return undefined;
+  const { metadata, tags, prompt_structure } = syncProjectPromptMetadata(
+    promptDocumentProject(doc),
+  );
+  return { metadata, tags, prompt_structure };
 }

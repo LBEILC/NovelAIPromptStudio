@@ -1,10 +1,221 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeRelayUrl, checkRelayRequest } from './relay.js';
+import { normalizeRelayUrl, checkRelayRequest, relayModelCatalog } from './relay.js';
 import { createNovelAIClient, buildGenerationRequest } from './generation.js';
 import { startFakeNovelAI } from './fixtures/novelAIService.js';
 import { resolveRelayEndpoints } from '../src/shared/relay.ts';
 import yazl from 'yazl';
 import { RELAY_PRESETS } from '../src/shared/relayPresets.ts';
+
+const full = 'nai-diffusion-5-full';
+const curated = 'nai-diffusion-5-curated';
+const png = Buffer.from('89504e470d0a1a0a', 'hex');
+
+it('matches only complete NovelAI IDs with recognized suffixes', () => {
+  const ids = [
+    'novelai/NAI-DIFFUSION-5-FULL【2K】(Euler Ancestral)',
+    curated + '-k_dpmpp_2m_sde',
+    full + '-medium【4K】',
+    full + '-inpainting-DPM++ 2M',
+  ];
+  const other = [
+    'gpt-4',
+    'gpt/' + full,
+    'claude-' + full,
+    full + '-Flux',
+    full + '-SDXL【2K】',
+    full + 'er',
+    full + '-inpainting-unknown',
+  ];
+  const models = [full, curated, full + '-medium', full + '-inpainting'];
+  expect(relayModelCatalog([...ids, ...other])).toEqual({
+    models,
+    other,
+    aliases: Object.fromEntries(models.map((model, i) => [model, ids[i]])),
+  });
+});
+
+it.each([
+  [[full + '-Euler', full, full + '-default'], full],
+  [[full + '【2K】', full + '【4K】'], full + '【2K】'],
+  [[full + '-k_euler', full + '-k_euler_ancestral', full + '【2K】'], full + '-k_euler_ancestral'],
+  [[full + '-Euler', full + '(Euler)'], full + '(Euler)'],
+])('chooses the same remote ID independently of list order', (ids, expected) => {
+  for (const order of [ids, [...ids].reverse()]) {
+    const result = relayModelCatalog(order);
+    expect(result.models).toEqual([full]);
+    expect(result.other).toEqual([]);
+    expect(result.aliases[full] ?? full).toBe(expected);
+  }
+});
+
+it('discovers a bare /models endpoint and sends the advertised IDs for each operation', async () => {
+  const remote = [full, full + '-medium', full + '-inpainting', curated].map((m) => m + '【2K】');
+  const sent = [];
+  const client = createNovelAIClient({
+    connection: 'relay',
+    baseUrl: 'https://example.com/ai/generate-image',
+    token: () => 'synthetic-key',
+    fetchImpl: async (url, options) => {
+      if (url.pathname === '/v1/models') return new Response(null, { status: 404 });
+      if (url.pathname === '/models') return Response.json({ data: remote.map((id) => ({ id })) });
+      sent.push(JSON.parse(options.body));
+      return new Response(png);
+    },
+  });
+  await client.models();
+  const raw = { width: 64, height: 64, steps: 14, scale: 5, sampler: 'k_euler_ancestral' };
+  const request = buildGenerationRequest(raw, full);
+  await client.generate(request);
+  await client.generate(buildGenerationRequest(raw, full + '-medium'));
+  const infill = {
+    image: 'source',
+    mask: 'mask',
+    image_format: 'png',
+    add_original_image: false,
+    img2img: { strength: 0.5, color_correct: true },
+  };
+  await client.generate({
+    ...request,
+    action: 'infill',
+    model: full + '-inpainting',
+    parameters: { ...request.parameters, ...infill },
+  });
+  await client.upscale({ image: 'source' });
+  expect(sent.map(({ model }) => model)).toEqual(remote);
+  expect(sent[2].parameters).toMatchObject(infill);
+  expect(request.model).toBe(full);
+});
+
+it('sends only generation wire fields accepted by a strict relay', async () => {
+  const keys = new Set([
+    'width',
+    'height',
+    'steps',
+    'scale',
+    'sampler',
+    'noise_schedule',
+    'v4_prompt',
+    'v4_negative_prompt',
+    'seed',
+    'n_samples',
+    'params_version',
+    'negative_prompt',
+    'prefer_brownian',
+    'deliberate_euler_ancestral_bug',
+    'dynamic_thresholding',
+  ]);
+  let sent;
+  const client = createNovelAIClient({
+    connection: 'relay',
+    baseUrl: 'https://example.com/ai/generate-image',
+    token: () => 'synthetic-key',
+    fetchImpl: async (_url, options) => {
+      sent = JSON.parse(options.body);
+      return Object.keys(sent.parameters).some((key) => !keys.has(key)) ||
+        Object.keys(sent).some((key) => !['action', 'model', 'input', 'parameters'].includes(key))
+        ? Response.json({ error: 'unexpected field' }, { status: 422 })
+        : new Response(png);
+    },
+  });
+  const request = buildGenerationRequest(
+    {
+      prompt: 'synthetic landscape',
+      width: 64,
+      height: 64,
+      steps: 23,
+      scale: 5,
+      sampler: 'k_euler_ancestral',
+    },
+    full,
+    { seed: 0 },
+  );
+  request.pendingEncodes = 0;
+  Object.assign(request.parameters, {
+    model_hash: 'internal',
+    image: 'unused',
+    mask: 'unused',
+    stream: 'sse',
+    director_reference_images: [],
+    straight_alpha: null,
+    legacy_v3_extend: undefined,
+  });
+  await expect(client.generate(request)).resolves.toEqual(png);
+  expect(sent.input).toBe(request.input);
+  expect(sent.parameters).toMatchObject({
+    seed: 0,
+    dynamic_thresholding: false,
+    v4_prompt: request.parameters.v4_prompt,
+  });
+  expect(sent.parameters).not.toHaveProperty('prompt');
+});
+
+it.each(['nai-diffusion-4-full', 'nai-diffusion-4-5-full', full])(
+  'retains active advanced parameters for %s',
+  async (model) => {
+    const request = buildGenerationRequest(
+      {
+        width: 64,
+        height: 64,
+        steps: 23,
+        scale: 5,
+        sampler: 'k_euler',
+        v4_prompt: {
+          caption: {
+            base_caption: 'scene',
+            char_captions: [{ char_caption: 'character', centers: [{ x: 0, y: 1 }] }],
+          },
+          use_coords: true,
+        },
+        tag_hint_qt: 0,
+        tag_hint_uc_preset: 0,
+      },
+      model,
+    );
+    if (model === full) {
+      request.action = 'img2img';
+      Object.assign(request.parameters, {
+        image: 'source',
+        strength: 0.5,
+        noise: 0,
+        extra_noise_seed: 0,
+        color_correct: false,
+        straight_alpha: true,
+        tag_hint_transparent_background: true,
+        director_reference_images: ['reference'],
+        director_reference_descriptions: [request.parameters.v4_prompt],
+        director_reference_strength_values: [1],
+        director_reference_secondary_strength_values: [0],
+        director_reference_information_extracted: [1],
+      });
+    } else
+      Object.assign(request.parameters, {
+        reference_image_multiple: ['encoded'],
+        reference_strength_multiple: [0],
+        reference_information_extracted_multiple: [1],
+      });
+    for (const connection of ['relay', 'official']) {
+      let sent;
+      const client = createNovelAIClient({
+        connection,
+        baseUrl: connection === 'relay' ? 'https://example.com' : 'https://image.novelai.net',
+        relayAliases: { [model]: model + '-Euler' },
+        token: () => 'synthetic-key',
+        fetchImpl: async (_url, options) => {
+          sent = JSON.parse(options.body);
+          return new Response(png);
+        },
+      });
+      await client.generate(request);
+      const expected = { ...request.parameters, stream: 'sse' };
+      if (connection === 'relay') delete expected.prompt;
+      expect(sent).toEqual({
+        ...request,
+        model: connection === 'relay' ? model + '-Euler' : model,
+        parameters: expected,
+      });
+    }
+  },
+);
 
 it('keeps TaleAPI ordinary generation and official request objects unchanged', async () => {
   const request = buildGenerationRequest(
@@ -75,6 +286,7 @@ describe('relay boundary', () => {
           ...(prefix === '/v1'
             ? [origin + '/v1/models', origin + '/v1/v1/models']
             : [origin + prefix + '/v1/models']),
+          origin + prefix + '/models',
           origin + '/v1/models',
         ]),
       ],
@@ -311,11 +523,15 @@ it('falls back from an unreadable model list to the origin', async () => {
     token: () => 'synthetic-key',
     fetchImpl: async (url) => {
       urls.push(url.href);
-      return urls.length === 1
+      return url.pathname !== '/v1/models'
         ? Response.json({ error: 'File not found' })
         : Response.json({ data: [{ id: 'nai-diffusion-5-full' }] });
     },
   });
   expect(await client.models()).toEqual({ models: ['nai-diffusion-5-full'], other: [] });
-  expect(urls).toEqual(['https://example.com/novelai/v1/models', 'https://example.com/v1/models']);
+  expect(urls).toEqual([
+    'https://example.com/novelai/v1/models',
+    'https://example.com/novelai/models',
+    'https://example.com/v1/models',
+  ]);
 });

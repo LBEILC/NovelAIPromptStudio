@@ -9,8 +9,8 @@ import { createPromptStructure } from '../lib/promptStructure.js';
 import { parsePrompt } from '../lib/prompt.js';
 import { documentTags } from './model';
 import { closeWeightBefore, deleteTags, insertTags, moveTags } from './edits';
-function fixture(raw: string) {
-  const metadata = { prompt_raw: raw, negative_prompt: 'noise' };
+function fixture(raw: string, negative = 'noise') {
+  const metadata = { prompt_raw: raw, negative_prompt: negative };
   return createPromptDocument({
     metadata,
     tags: parsePrompt(raw),
@@ -59,12 +59,51 @@ describe('minimal workbench tag edits', () => {
     const inserted = insertTags(deleted, 0, 0, 'fog, mist');
     expect(promptDocumentProject(inserted).tags?.map((tag) => tag.tag)).toEqual(['fog', 'mist']);
   });
-  it('rejects cross-polarity moves atomically', () => {
+  it('moves positive tags after a negative tag with their weight and braces', () => {
+    const doc = fixture('sky, 1.3::river::, {cloud}');
+    const [, river, cloud] = documentTags(doc);
+    const next = moveTags(doc, [river, cloud], { section: 1, block: 0, index: 1 });
+    expect(serializePromptSection(next.scopes[0])).toBe('sky');
+    expect(serializePromptSection(next.scopes[1])).toBe('noise, 1.3::river ::, {cloud}');
+  });
+  it('preserves a negative weight when moving a tag to the start of the positive prompt', () => {
+    const doc = fixture('sky', 'noise, -1::blur::');
+    const [, , blur] = documentTags(doc);
+    const next = moveTags(doc, [blur], { section: 0, block: 0, index: 0 });
+    const raw = serializePromptSection(next.scopes[0]);
+    expect(parsePrompt(raw).map(({ tag, weight }) => [tag, weight])).toEqual([
+      ['blur', -1],
+      ['sky', 1],
+    ]);
+    expect(serializePromptSection(next.scopes[1])).toBe('noise');
+  });
+  it('moves a mixed selection to the end of the negative block in order', () => {
+    const doc = fixture('sky, river', 'noise, blur');
+    const [sky, , noise] = documentTags(doc);
+    const next = moveTags(doc, [sky, noise], { section: 1, block: 0, index: 2 });
+    expect(serializePromptSection(next.scopes[0])).toBe('river');
+    expect(serializePromptSection(next.scopes[1])).toBe('blur, sky, noise');
+  });
+  it('creates the first block when moving to an empty negative scope', () => {
+    const doc = fixture('sky, river', '');
+    const [, river] = documentTags(doc);
+    expect(doc.scopes[1].blocks).toHaveLength(0);
+    const next = moveTags(doc, [river], { section: 1, block: -1 });
+    expect(next.scopes[1].blocks).toHaveLength(1);
+    expect(next.scopes[1].blocks[0].content).toBe('river');
+    expect(serializePromptSection(next.scopes[0])).toBe('sky');
+  });
+  it('keeps translation and category when projecting a tag moved to the negative scope', () => {
     const doc = fixture('sky, river');
-    expect(() => moveTags(doc, [documentTags(doc)[0]], { section: 1, block: 0 })).toThrow(
-      RangeError,
-    );
-    expect(serializePromptSection(doc.scopes[0])).toBe('sky, river');
+    doc.scopes[0].scope.tags[1].translation = '河流';
+    doc.scopes[0].scope.tags[1].category = 'Environment';
+    const [, river] = documentTags(doc);
+    const next = moveTags(doc, [river], { section: 1, block: 0 });
+    const negative = promptDocumentProject(next).prompt_structure.base_undesired_tags;
+    expect(negative.find((tag) => tag.tag === 'river')).toMatchObject({
+      translation: '河流',
+      category: 'Environment',
+    });
   });
   it('keeps translation and category attached to the moved leaf', () => {
     const doc = fixture('sky, river\n\nsoft light, fog');

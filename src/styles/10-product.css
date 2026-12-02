@@ -14,6 +14,41 @@ summary::-webkit-details-marker { display: none; }
 .dropzone.app-drop { top: calc(var(--titlebar-h) + var(--sp-2)); z-index: 25; pointer-events: none; }
 .dock.app-dock { z-index: 25; }
 
+/* 工作台已有标签页时拖进图片：分区选择动作（doc/design.md 2.14「拖入图片」）。
+   左边大块新建作品，右边一列用于当前作品；要接住拖动事件判断落点，所以不能 pointer-events: none */
+.wb-drop { position: absolute; inset: calc(var(--titlebar-h) + var(--sp-2)) var(--sp-2) var(--sp-2); z-index: 25; display: grid; grid-template-columns: minmax(0, 1fr) var(--popover-w); gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-panel); background: color-mix(in srgb, var(--bg) 88%, transparent); }
+.wb-drop .wbd-zone { display: flex; align-items: center; gap: var(--sp-3); min-height: 0; padding: var(--sp-3) var(--sp-4); border: var(--rule-w) dashed var(--text-3); border-radius: var(--r-panel); background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text-2); transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+.wb-drop .wbd-zone > i { flex: 0 0 auto; font-size: var(--icon); }
+.wb-drop .wbd-zone b { color: var(--text); font-weight: var(--fw-strong); }
+.wb-drop .wbd-zone small { color: var(--text-3); font-size: var(--fs-small); line-height: var(--lh-small); }
+.wb-drop .wbd-zone.on { border-style: solid; border-color: var(--ink); background: var(--surface); color: var(--text); }
+.wb-drop .wbd-zone.off { border-color: var(--text-off); background: transparent; }
+.wb-drop .wbd-zone.off > i, .wb-drop .wbd-zone.off b { color: var(--text-off); }
+.wb-drop .wbd-zone.off.on { border-style: dashed; border-color: var(--warn); }
+.wb-drop .wbd-zone.off.on small { color: var(--warn); }
+.wb-drop .wbd-new { flex-direction: column; justify-content: center; gap: var(--sp-2); text-align: center; }
+.wb-drop .wbd-new > i { font-size: calc(var(--icon) * 2); color: var(--text-3); }
+.wb-drop .wbd-new.on > i { color: var(--text); }
+.wb-drop .wbd-new b { font-size: var(--fs-title); line-height: var(--lh-title); }
+.wb-drop .wbd-side { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 0; }
+.wb-drop .wbd-side > .wbd-zone { flex: 1 1 0; }
+.wb-drop .wbd-h { padding: 0 var(--sp-1); color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-drop .wbd-t { display: flex; flex-direction: column; gap: var(--sp-0); min-width: 0; }
+
+/* 拖图「填入提示词」的小框：勾选要填入的几项（2.14） */
+.dialog.pimp { width: calc(var(--dialog-w) + var(--sp-8)); }
+.dialog.pimp .pimp-file { color: var(--text); }
+.dialog.pimp .pimp-list { display: flex; flex-direction: column; margin-top: var(--sp-3); }
+.dialog.pimp .pimp-item { padding: var(--sp-1) 0; border-top: var(--bw) solid var(--divider); }
+.dialog.pimp .pimp-item:first-child { border-top: 0; }
+.dialog.pimp .pimp-item .lcheck { width: 100%; height: auto; padding-top: var(--sp-1); padding-bottom: var(--sp-1); align-items: flex-start; font-size: var(--fs-body); white-space: normal; text-align: left; }
+.dialog.pimp .pimp-item .lcheck .check { margin-top: calc((var(--lh-body) - var(--icon-sm)) / 2); flex: 0 0 auto; }
+.dialog.pimp .pimp-item .lcheck > span { display: flex; flex-direction: column; min-width: 0; }
+.dialog.pimp .pimp-item b { font-weight: var(--fw-strong); }
+.dialog.pimp .pimp-item small { overflow: hidden; color: var(--text-3); font-size: var(--fs-small); line-height: var(--lh-small); text-overflow: ellipsis; white-space: nowrap; }
+.dialog.pimp .pimp-item small.mono { font-family: var(--font-mono); }
+.dialog.pimp .pimp-item.off .lcheck { opacity: var(--dim); pointer-events: none; }
+
 /* 产品里补的规则：原型用内联样式或原型外框实现、产品要用类名写的地方。只用 tokens.css 的令牌。 */
 
 /* 对话框里的引文（原型是内联样式） */

@@ -804,6 +804,31 @@ export function GenerationPreferences({ agent = false }: { agent?: boolean }) {
           </div>
         </Expand>
       </div>
+      <h2>生成队列</h2>
+      <Row
+        title="允许 Agent 管理队列"
+        help={[
+          '默认关闭。开启后 Agent 可以暂停和继续生成队列，取消或停止其中的任何任务，包括你添加的任务',
+          'Agent 仍无法确认待确认的生成、调整顺序或修改设置，花费上限照常生效',
+        ]}
+      >
+        <Switch
+          label="允许 Agent 管理队列"
+          on={!!s.agentQueueControl}
+          onChange={async (v) => {
+            if (!v) return save({ agentQueueControl: false });
+            if (
+              await ask({
+                title: '允许 Agent 管理生成队列？',
+                body: `开启后，Agent 可以暂停和继续生成队列，取消或停止其中的任何任务，包括你添加的任务。Agent 继续队列时，排队中的任务将依次发送并${relay ? '按张计费' : '消耗 Anlas'}，你手动暂停的队列和重启后暂停的队列也会继续。`,
+                tail: 'Agent 仍无法确认待确认的生成、调整顺序或修改设置，每日花费上限照常生效。',
+                ok: '允许',
+              })
+            )
+              save({ agentQueueControl: true });
+          }}
+        />
+      </Row>
       {dialog}
     </>
   );

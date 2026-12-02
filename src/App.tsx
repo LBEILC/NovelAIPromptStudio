@@ -129,6 +129,8 @@ export default function App() {
     importImages,
     cancelArchiveImport,
     commitArchiveImport,
+    promptImport,
+    closePromptImport,
   } = useWorkbenchActions({
     hydrateProject,
     setWorkbenchSession,
@@ -362,6 +364,8 @@ export default function App() {
     archiveImport,
     cancelArchiveImport,
     commitArchiveImport,
+    promptImport,
+    closePromptImport,
     onboarding,
     news,
     finishOnboarding,

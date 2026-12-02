@@ -30,11 +30,34 @@
 .stepper > span[data-act="pStep"]:active { background: var(--selected); }
 .pdd { min-width: 0; max-width: 100%; gap: var(--sp-1); }
 .pdd .mono { overflow: hidden; text-overflow: ellipsis; }
-.posgrid { display: grid; grid-template-columns: repeat(5, var(--ctl-sm)); gap: var(--sp-0); }
-.posgrid i { height: var(--ctl-sm); border: var(--bw) solid var(--border); border-radius: var(--r-tag); cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
-.posgrid i:hover { background: var(--hover); }
-.posgrid i.on { background: var(--ink); border-color: var(--ink); }
-.pos-v { width: var(--ctl); font-size: var(--fs-small); }
+/* 角色位置（2.26）：画布按作品宽高比显示，最高 8 个控件高；编号标记跨出画布边缘的一半留在外框里 */
+.posboard { padding-bottom: var(--sp-1); }
+.pos-wrap { padding: calc(var(--ctl-sm) / 2); }
+.pos-stage { --pos-h: calc(var(--ctl) * 8); position: relative; width: min(100%, calc(var(--pos-h) * var(--ar))); aspect-ratio: var(--ar); margin: 0 auto; background: var(--bg); border: var(--bw) solid var(--border); border-radius: var(--r-tag); touch-action: none; user-select: none; cursor: crosshair; transition: width var(--dur-2) var(--ease-move); }
+.pos-stage.cells { cursor: pointer; }
+.pos-stage.dragging { cursor: grabbing; }
+.pos-line { position: absolute; background: var(--border); pointer-events: none; }
+.pos-line.v { top: 0; bottom: 0; width: var(--bw); }
+.pos-line.h { left: 0; right: 0; height: var(--bw); }
+.pos-cells { position: absolute; inset: 0; display: grid; grid-template: repeat(5, 1fr) / repeat(5, 1fr); border-radius: inherit; overflow: hidden; }
+.pos-cells i { border-right: var(--bw) solid var(--divider); border-bottom: var(--bw) solid var(--divider); transition: background-color var(--dur-1) var(--ease-out); }
+.pos-cells i:nth-child(5n) { border-right: 0; }
+.pos-cells i:nth-child(n + 21) { border-bottom: 0; }
+.pos-cells i:hover { background: var(--hover); }
+.pos-cells i.on { background: var(--selected); }
+.pos-mk { --fan: 0; position: absolute; z-index: 1; display: grid; place-items: center; width: var(--ctl-sm); height: var(--ctl-sm); padding: 0; transform: translate(calc(-50% + var(--fan) * 70%), -50%); border: var(--bw) solid var(--text-3); border-radius: 50%; background: var(--surface); color: var(--text); font: var(--fw-strong) var(--fs-caption) / 1 var(--font-mono); cursor: grab; transition: left var(--dur-2) var(--ease-move), top var(--dur-2) var(--ease-move), transform var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.pos-mk:hover { border-color: var(--text); }
+.pos-mk.on { z-index: 2; background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.pos-mk.drag { transform: translate(calc(-50% + var(--fan) * 70%), -50%) scale(var(--drag-scale)); box-shadow: var(--shadow-pop); cursor: grabbing; }
+.pos-stage.free .pos-mk.drag { transition: transform var(--dur-1) var(--ease-out); }
+.pos-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); padding: 0 0 var(--sp-2); border-bottom: var(--bw) solid var(--divider); }
+.pos-tools .help { min-width: 0; }
+.pos-pick { cursor: pointer; }
+.pos-name { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pos-no { flex: 0 0 auto; display: grid; place-items: center; width: calc(var(--icon) + var(--sp-1)); height: calc(var(--icon) + var(--sp-1)); border: var(--bw) solid var(--border); border-radius: 50%; font-size: var(--fs-caption); font-weight: var(--fw-regular); color: var(--text-2); transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
+.pos-pick.sel .pl { color: var(--text); }
+.pos-pick.sel .pos-no { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.pos-v { font-size: var(--fs-small); white-space: nowrap; }
 .kept-h .muted { font-family: var(--font-mono); }
 .kept { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); padding: var(--sp-2) 0 var(--sp-4); font-size: var(--fs-caption); color: var(--text-2); }
 .kept span:nth-child(odd) { color: var(--text-3); }

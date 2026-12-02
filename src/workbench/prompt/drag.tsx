@@ -8,6 +8,33 @@ import { blockKey, findTag } from './shared';
 import type { usePromptState } from './state';
 let dragging = false;
 blockTips(() => dragging);
+/**
+ * 拖到滚动区域上下边缘时连续滚动：指针停着不动也一直滚，越靠边越快，出了边缘按最快的算。
+ * y 取当前指针的位置；滚动之后调 after（拖 Tag 时重新算落点）。返回停下的函数
+ */
+function edgeScroll(sc: HTMLElement, y: () => number, after?: () => void) {
+  const edge = 48,
+    max = 16;
+  let raf = 0;
+  const tick = () => {
+    const cr = sc.getBoundingClientRect(),
+      py = y();
+    const v =
+      py < cr.top + edge
+        ? -Math.min(1, (cr.top + edge - py) / edge)
+        : py > cr.bottom - edge
+          ? Math.min(1, (py - cr.bottom + edge) / edge)
+          : 0;
+    if (v) {
+      const top = sc.scrollTop;
+      sc.scrollTop += Math.sign(v) * Math.max(1, Math.round(Math.abs(v) * max));
+      if (sc.scrollTop !== top) after?.();
+    }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(raf);
+}
 export function usePromptDrag({
   textMode,
   tidy,
@@ -18,7 +45,7 @@ export function usePromptDrag({
   chosen,
   setEditing,
   guard,
-  save,
+  saveMove,
   setSelected,
 }: Pick<
   ReturnType<typeof usePromptState>,
@@ -31,7 +58,7 @@ export function usePromptDrag({
   | 'chosen'
   | 'setEditing'
   | 'guard'
-  | 'save'
+  | 'saveMove'
   | 'setSelected'
 >) {
   // ---------- 拖动 Tag ----------
@@ -66,6 +93,10 @@ export function usePromptDrag({
   } | null>(null);
   const posRef = useRef({ x: 0, y: 0 });
   const swallowRef = useRef(false);
+  // 边缘自动滚动跨好几次重画，放在 ref 里；placeRef 总是最新的落点计算
+  const stopScroll = useRef<(() => void) | null>(null);
+  const placeRef = useRef<() => void>(() => {});
+  useEffect(() => () => stopScroll.current?.(), []);
   useEffect(() => {
     const down = (ev: PointerEvent) => {
       const el = (ev.target as Element).closest<HTMLElement>('[data-tag-key]');
@@ -121,13 +152,11 @@ export function usePromptDrag({
       fl.style.left = `${x}px`;
       fl.style.top = `${y}px`;
       // 落点按被拖的那一个自己的位置（中心）判断，不按指针
+      // 正面和负面的块都能放（doc/design.md 2.14）
       const cx = x + d.w / 2,
         cy = y + d.h / 2;
-      const pol = doc.scopes[pressRef.current.e.section].scope.polarity;
       let best: { box: HTMLElement; dist: number } | null = null;
       for (const box of sc.querySelectorAll<HTMLElement>('[data-drop]')) {
-        const [si] = box.dataset.drop!.split(':').map(Number);
-        if (doc.scopes[si]?.scope.polarity !== pol) continue;
         const br = box.getBoundingClientRect();
         const dist = cy < br.top ? br.top - cy : cy > br.bottom ? cy - br.bottom : 0;
         if (!best || dist < best.dist) best = { box, dist };
@@ -151,10 +180,8 @@ export function usePromptDrag({
         }
         if (to !== d.to || index !== d.index || d.out) setDrag({ ...d, to, index, out: false });
       }
-      const edge = 32;
-      if (posRef.current.y < cr.top + edge) sc.scrollTop -= 8;
-      else if (posRef.current.y > cr.bottom - edge) sc.scrollTop += 8;
     };
+    placeRef.current = place;
     const move = (ev: PointerEvent) => {
       if (!pressRef.current) return;
       posRef.current = { x: ev.clientX, y: ev.clientY };
@@ -168,6 +195,15 @@ export function usePromptDrag({
             : [pressRef.current.e.key];
         dragging = true;
         document.documentElement.classList.add('is-dragging');
+        if (scroll.current) {
+          stopScroll.current?.();
+          stopScroll.current = edgeScroll(
+            scroll.current,
+            // 拖出提示词栏（取消的那个范围）就不滚了
+            () => (dragRef.current?.out ? NaN : posRef.current.y),
+            () => placeRef.current(),
+          );
+        }
         getSelection()?.removeAllRanges();
         setEditing(null);
         const from = blockKey(pressRef.current.e.section, pressRef.current.e.block);
@@ -201,6 +237,8 @@ export function usePromptDrag({
         pr = pressRef.current;
       pressRef.current = null;
       dragging = false;
+      stopScroll.current?.();
+      stopScroll.current = null;
       document.documentElement.classList.remove('is-dragging');
       if (!d || !pr) return;
       // 只吞掉松手那一下紧跟着的点击
@@ -224,7 +262,7 @@ export function usePromptDrag({
           // 放回原处（或换来换去结果一样）不算改动（用户 10-21）
           const text = (x: PromptDocument) =>
             JSON.stringify(x.scopes.map((s) => [s.separators, s.blocks.map((b) => b.content)]));
-          if (text(next) !== text(doc)) save(next);
+          if (text(next) !== text(doc)) saveMove(next, moving, si);
         });
       };
       const slot = scroll.current?.querySelector<HTMLElement>('.tag.slot'),
@@ -293,6 +331,8 @@ export function usePromptDrag({
     px: number;
     py: number;
   } | null>(null);
+  const stopMarqScroll = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopMarqScroll.current?.(), []);
   useEffect(() => {
     const sc = scroll.current;
     if (!sc) return;
@@ -340,13 +380,15 @@ export function usePromptDrag({
         Math.hypot(e.clientX - marqRef.current.sx, e.clientY - marqRef.current.sy) < 4
       )
         return;
+      if (!marqRef.current.on) {
+        stopMarqScroll.current?.();
+        // 滚动时 scroll 事件会重新算框
+        stopMarqScroll.current = edgeScroll(sc, () => marqRef.current?.py ?? NaN);
+      }
       marqRef.current.on = true;
       marqRef.current.px = e.clientX;
       marqRef.current.py = e.clientY;
       document.documentElement.classList.add('is-dragging');
-      const cr = sc.getBoundingClientRect();
-      if (e.clientY < cr.top + 24) sc.scrollTop -= 8;
-      else if (e.clientY > cr.bottom - 24) sc.scrollTop += 8;
       update();
     };
     const up = () => {
@@ -361,6 +403,8 @@ export function usePromptDrag({
         setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);
       }
       marqRef.current = null;
+      stopMarqScroll.current?.();
+      stopMarqScroll.current = null;
       setMarq(null);
       document.documentElement.classList.remove('is-dragging');
     };

@@ -14,7 +14,7 @@ export async function clientControlChecks({ h, mode, doubles }) {
   const files = await createWorkbenchFixtures(path.join(mode.root, 'client-control-fixtures'));
   for (const file of files.slice(0, 2)) {
     doubles.selections.push({ canceled: false, filePaths: [file] });
-    await h.click('打开图片', 'document.querySelector(".tb")');
+    await h.key('i', process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true });
     await h.wait('!!document.querySelector(".prose")');
   }
   await h.wait('document.querySelectorAll(".tabs [data-tab]").length===2');

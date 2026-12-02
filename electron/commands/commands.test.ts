@@ -115,10 +115,7 @@ describe('command contract', () => {
   });
   it('keeps sensitive command families UI-only', () => {
     for (const [name, definition] of Object.entries(commandRegistry)) {
-      if (
-        /^(settings\.|trash\.|ai\.|agent\.)/.test(name) ||
-        ['dictionary.remove', 'library.restore'].includes(name)
-      ) {
+      if (/^(settings\.|trash\.|ai\.|agent\.)/.test(name) || name === 'dictionary.remove') {
         expect(definition.uiOnly, name).toBe(true);
         try {
           validateCommand(name, {}, 'agent');
@@ -129,6 +126,120 @@ describe('command contract', () => {
       }
     }
   });
+  it('allows reversible material, library and collection operations through the Agent registry', () => {
+    for (const [name, input] of [
+      ['material.rename', { id: 'm', name: 'new' }],
+      ['material.meta', { id: 'm', labels: ['label'] }],
+      ['material.delete', { id: 'm' }],
+      ['vibe.rename', { id: 'v', name: 'new' }],
+      ['vibe.delete', { id: 'v' }],
+      ['material.trash.list', {}],
+      ['material.restore', { ids: ['m'] }],
+      ['collection.create', { collection: { name: 'new' } }],
+      ['collection.update', { id: 'c', patch: { name: 'new' } }],
+      ['library.restore', { ids: ['image'] }],
+    ] as const)
+      expect(validateCommand(name, input, 'agent')).toBe(name);
+    for (const name of [
+      'material.trash.delete-permanently',
+      'trash.delete-permanently',
+      'work.discard-detached',
+      'collection.delete',
+      'material.update',
+      'vibe.import',
+    ])
+      expect(() => validateCommand(name, {}, 'agent')).toThrow(
+        expect.objectContaining({ code: 'forbidden' }),
+      );
+  });
+
+  it('creates and updates a smart collection through Agent commands', async () => {
+    const app = await setup();
+    try {
+      const { collection } = await app.call('collection.create', {
+        collection: { kind: 'smart', name: 'Test rules', filters: { query: 'first' } },
+      });
+      const patch = { name: 'Updated rules', filters: { query: 'second' } };
+      expect(await app.call('collection.update', { id: collection.id, patch })).toMatchObject({
+        ok: true,
+        collection: { id: collection.id, ...patch },
+      });
+      expect(await app.dispatch('collection.delete', { id: collection.id }, 'agent')).toMatchObject(
+        { ok: false, error: { code: 'forbidden' } },
+      );
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('preserves trashed material content and ordering across restart, and purges only eligible rows', async () => {
+    const app = await setup();
+    const db = app.database;
+    const value = {
+      kind: 'block',
+      name: 'Synthetic',
+      blocks: [],
+      examples: ['synthetic-image'],
+      cover: 'synthetic-image',
+      labels: ['fixture'],
+    };
+    const first = db.materials.save(value);
+    const { id } = db.materials.save({ ...value, name: 'Second' });
+    const last = db.materials.save({ ...value, name: 'Third' });
+    db.materials.used(id);
+    const before = db.materials.list();
+    try {
+      await app.call('material.delete', { id });
+      expect((await app.call('material.list')).items).toEqual([last, first]);
+      expect((await app.call('material.trash.list')).items).toEqual([
+        expect.objectContaining({ id, deletedBy: 'agent', material: before[1] }),
+      ]);
+      for (const [name, input] of [
+        ['material.insert', { id, tabId: 'test' }],
+        ['material.rename', { id, name: 'new' }],
+        ['material.meta', { id, labels: [] }],
+      ] as const)
+        expect(await app.dispatch(name, input, 'agent')).toMatchObject({
+          error: { code: 'not_found' },
+        });
+      expect(await app.dispatch('material.update', { id, text: 'new' }, 'ui')).toMatchObject({
+        error: { code: 'not_found' },
+      });
+      expect(() => db.materials.used(id)).toThrow(expect.objectContaining({ code: 'not_found' }));
+      expect(
+        await app.dispatch('material.restore', { ids: ['missing', id] }, 'agent'),
+      ).toMatchObject({ data: { items: [{ id, kind: 'block', name: 'Second' }] } });
+      expect(db.materials.list()).toEqual(before);
+      expect(await app.dispatch('material.restore', { ids: [id] }, 'agent')).toMatchObject({
+        error: { code: 'not_found' },
+      });
+      db.materials.trash(id, 'ui');
+      db.materials.trash(first.id, 'ui');
+      const purge = (input: object) =>
+        app.dispatch('material.trash.delete-permanently', input, 'ui');
+      expect(await app.dispatch('material.trash.delete-permanently', {}, 'agent')).toMatchObject({
+        error: { code: 'forbidden' },
+      });
+      expect(await purge({ ids: [] })).toMatchObject({ data: { deleted: 0 } });
+      expect(await purge({ ids: [id, last.id] })).toMatchObject({ data: { deleted: 1 } });
+      expect(db.materials.getAny(id)).toBeUndefined();
+      expect(db.materials.trashList()[0].id).toBe(first.id);
+      expect(await purge({})).toMatchObject({ data: { deleted: 1 } });
+      expect(db.materials.getAny(first.id)).toBeUndefined();
+      expect(db.materials.get(last.id)).toEqual(last);
+      db.materials.trash(last.id, 'agent');
+    } finally {
+      await app.close();
+    }
+    db.close();
+    const reopened = await openDatabase(path.join(app.directory, 'data'));
+    databases.push(reopened);
+    expect(reopened.materials.get(last.id)).toBeUndefined();
+    expect(reopened.materials.trashList()).toMatchObject([
+      { id: last.id, deletedBy: 'agent', material: last },
+    ]);
+  });
+
   it('passes the UI caller to native handlers but refuses the same handler to agents', async () => {
     const directory = await temporary();
     const database = await openDatabase(path.join(directory, 'data'));

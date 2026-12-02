@@ -89,9 +89,6 @@ export function moveTags(
   target: { section: number; block: number; index?: number },
 ): PromptDocument {
   if (!entries.length) return document;
-  const polarity = document.scopes[target.section].scope.polarity;
-  if (entries.some((entry) => document.scopes[entry.section].scope.polarity !== polarity))
-    throw new RangeError('正面与负面 Tag 不可混合移动');
   if (
     entries.some(
       (entry) =>

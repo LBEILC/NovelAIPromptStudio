@@ -28,6 +28,7 @@ import { openChangelog } from '../settings/About';
 import { Titlebar } from '../shell/Titlebar';
 import { WorkbenchTabs } from '../workbench/Tabs';
 import WorkbenchPage from '../workbench/WorkbenchPage';
+import { PromptImport } from '../workbench/PromptImport';
 import type { useAppActions } from './actions';
 import type { useWorkbenchAnnotations } from './annotations';
 import type { useFolderImport } from './folderImport';
@@ -123,6 +124,8 @@ export function renderApp({
   archiveImport,
   cancelArchiveImport,
   commitArchiveImport,
+  promptImport,
+  closePromptImport,
   onboarding,
   news,
   finishOnboarding,
@@ -224,6 +227,8 @@ export function renderApp({
   | 'archiveImport'
   | 'cancelArchiveImport'
   | 'commitArchiveImport'
+  | 'promptImport'
+  | 'closePromptImport'
   | 'onboarding'
   | 'news'
   | 'finishOnboarding'
@@ -268,9 +273,11 @@ export function renderApp({
             onNewBlank={newBlankWork}
             onOpenClipboard={() => openClipboardWorkbenchImage()}
             onBrowseLibrary={() => setPage('gallery')}
-            onShowLibrary={(tab) => {
-              setGalleryView('all');
-              setGalleryFilters({ ...DEFAULT_GALLERY_FILTERS, query: tab.project?.name || '' });
+            onShowLibrary={async (tab) => {
+              // Generated images may not be in the background gallery cache yet.
+              await reloadLibrary('all');
+              selectGalleryCollection('');
+              setGalleryFilters(DEFAULT_GALLERY_FILTERS);
               setPreviewProjectId(tab.source.projectId!);
               setPage('gallery');
             }}
@@ -605,6 +612,7 @@ export function renderApp({
       {page !== 'gallery' && (
         <ImportExperience
           dragState={dragState}
+          tab={page === 'workbench' ? activeTab : null}
           onCancel={() =>
             importProgress?.batchId && invokeUI('import.cancel', { id: importProgress.batchId })
           }
@@ -612,6 +620,7 @@ export function renderApp({
           target={page}
         />
       )}
+      <PromptImport request={promptImport} onClose={closePromptImport} />
       <ZipImport
         importSession={archiveImport}
         key={archiveImport?.sessionId || 'archive-import'}

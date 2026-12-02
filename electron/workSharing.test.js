@@ -82,6 +82,33 @@ it('lists durable per-image detach records and restores or discards each indepen
     expect(fs.existsSync(a.image_path)).toBe(true);
   }));
 
+it('replays committed per-image undo removals after a purge interrupted between batches', () =>
+  fixture(async (db, image, _directory, restart) => {
+    const a = image('gone'),
+      b = image('still-detached');
+    const root = db.versions.ensure('work', a);
+    db.versions.save(root.workId);
+    const child = db.versions.append({
+      workId: root.workId,
+      parentId: root.id,
+      project: b,
+      image: b,
+      source: 'agent',
+      seed: 1,
+    });
+    const { undo } = db.versions.detachImages(root.workId, [a.id, b.id]);
+    const item = db.versions.detachedImages().find((item) => item.imageId === a.id);
+    db.trashProjects([a.id]);
+    db.createProjectDeletion()([a.id]);
+    expect(db.versions.pendingDetachedPurges()).toEqual([a.id]);
+    expect(() => db.versions.restoreDetached(item.undo)).toThrow('撤销记录不存在');
+    db = await restart();
+    expect(db.versions.pendingDetachedPurges()).toEqual([]);
+    expect(db.versions.detachedImages().map((item) => item.imageId)).toEqual([b.id]);
+    db.versions.restoreDetached(undo);
+    expect(db.versions.get(child.id).images[0].projectId).toBe(b.id);
+  }));
+
 it('hides trashed images and removes only their records on permanent deletion', () =>
   fixture(async (db, image, directory) => {
     const a = image('hidden-a'),
@@ -101,7 +128,7 @@ it('hides trashed images and removes only their records on permanent deletion', 
     db.trashProjects([a.id]);
     expect(db.versions.detachedImages().map((r) => r.imageId)).toEqual([b.id]);
     expect(() => db.versions.restoreDetached(entry.undo)).toThrow('请先从回收站恢复图片');
-    expect(deleteLibraryImages(db, directory, [a.id]).results.success).toEqual([a.id]);
+    expect((await deleteLibraryImages(db, directory, [a.id])).results.success).toEqual([a.id]);
     expect(() => db.versions.restoreDetached(entry.undo)).toThrow('撤销记录不存在');
     db.versions.restoreDetached(batch.undo);
     expect(db.versions.detachedImages()).toEqual([]);
@@ -178,7 +205,7 @@ it('keeps original snapshots when deleting records, but deletes unreferenced fil
     db.versions.save('work');
     const unused = image('unused');
     db.trashProjects([p.id, unused.id]);
-    const result = deleteLibraryImages(db, directory, [p.id, unused.id]);
+    const result = await deleteLibraryImages(db, directory, [p.id, unused.id]);
     expect(result).toMatchObject({
       keptFiles: 2,
       results: { success: [p.id, unused.id], failed: [] },
@@ -196,14 +223,14 @@ it('retains shared library paths until the last record is permanently deleted', 
     const a = image('a', 'shared'),
       b = image('b', 'shared');
     db.trashProjects([a.id, b.id]);
-    expect(deleteLibraryImages(db, directory, [a.id]).keptFiles).toBe(2);
+    expect((await deleteLibraryImages(db, directory, [a.id])).keptFiles).toBe(2);
     expect(fs.existsSync(b.image_path)).toBe(true);
-    expect(deleteLibraryImages(db, directory, [b.id]).keptFiles).toBe(0);
+    expect((await deleteLibraryImages(db, directory, [b.id])).keptFiles).toBe(0);
     expect(fs.existsSync(b.image_path)).toBe(false);
     const c = image('c', 'shared-batch'),
       d = image('d', 'shared-batch');
     db.trashProjects([c.id, d.id]);
-    expect(deleteLibraryImages(db, directory, [c.id, d.id]).keptFiles).toBe(0);
+    expect((await deleteLibraryImages(db, directory, [c.id, d.id])).keptFiles).toBe(0);
   }));
 
 it('retains files referenced by a live version and ignores deleted versions', () =>
@@ -221,7 +248,7 @@ it('retains files referenced by a live version and ignores deleted versions', ()
     // An active generation keeps the emptied version alive until it settles.
     db.versions.setActiveVersions([v.id]);
     db.trashProjects([p.id]);
-    expect(deleteLibraryImages(db, directory, [p.id]).keptFiles).toBe(2);
+    expect((await deleteLibraryImages(db, directory, [p.id])).keptFiles).toBe(2);
     expect(fs.existsSync(p.image_path)).toBe(true);
     const other = image('deleted-version');
     const next = db.versions.append({
@@ -233,7 +260,7 @@ it('retains files referenced by a live version and ignores deleted versions', ()
       seed: 2,
     });
     db.versions.trash([next], true);
-    expect(deleteLibraryImages(db, directory, [other.id]).keptFiles).toBe(0);
+    expect((await deleteLibraryImages(db, directory, [other.id])).keptFiles).toBe(0);
     expect(fs.existsSync(other.image_path)).toBe(false);
   }));
 

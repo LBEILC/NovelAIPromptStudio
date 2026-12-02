@@ -3,6 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { inpaintSize, INPAINT_MODELS } from '../src/shared/inpaint.ts';
+import { appendPngText, clearStealthHeader, readNovelAIMetadata } from './metadata.js';
+import { DEFAULT_POINT, readPoint, sentPoint } from '../src/shared/positions.ts';
 import { cleanBaseImage } from './baseImage.js';
 import { buildProjectRequest } from './parameterRequest.js';
 import { CommandError } from './commands/registry.js';
@@ -152,13 +154,7 @@ function blur(input, width, height, radius) {
   return data;
 }
 
-export async function compositeInpaint(
-  sourcePath,
-  generated,
-  operation,
-  mask,
-  useGeneratedMetadata = false,
-) {
+export async function compositeInpaint(sourcePath, generated, operation, mask, request, seed) {
   if (!generated.subarray(0, 8).equals(PNG)) throw new Error('重绘结果不是 PNG');
   const size = operation.generated;
   const metadata = await sharp(generated).metadata();
@@ -223,18 +219,42 @@ export async function compositeInpaint(
           original.data[offset + c] * (1 - weight) + patch[pixel * 4 + c] * weight,
         );
     }
+  clearStealthHeader(original.data, original.info);
   const pixels = await sharp(original.data, { raw: original.info }).png().toBuffer();
-  const texts = [];
-  const metadataBytes = useGeneratedMetadata ? generated : originalBytes;
-  if (metadataBytes.subarray(0, 8).equals(PNG))
-    for (let offset = 8; offset + 12 <= metadataBytes.length; ) {
-      const length = metadataBytes.readUInt32BE(offset);
-      if (offset + length + 12 > metadataBytes.length) throw new Error('源图 PNG 数据损坏');
-      if (
-        ['tEXt', 'zTXt', 'iTXt'].includes(metadataBytes.toString('ascii', offset + 4, offset + 8))
-      )
-        texts.push(metadataBytes.subarray(offset, offset + length + 12));
-      offset += length + 12;
+  const result = await readNovelAIMetadata('', generated);
+  const { pngText, parsed } = JSON.parse(result.extra_json);
+  // Relays can omit metadata. Use the transmitted prompts, including resolved random
+  // blocks, automatic tags and deliberately empty negative captions.
+  const p = request.parameters;
+  const comment = {
+    model: request.model,
+    steps: p.steps,
+    scale: p.scale,
+    sampler: p.sampler,
+    tag_hint_qt: p.tag_hint_qt,
+    tag_hint_uc_preset: p.tag_hint_uc_preset,
+    ...parsed,
+    seed,
+    width: original.info.width,
+    height: original.info.height,
+    prompt: request.input,
+    uc: p.negative_prompt,
+    negative_prompt: p.negative_prompt,
+  };
+  for (const key of ['v4_prompt', 'v4_negative_prompt']) {
+    comment[key] = structuredClone(p[key]);
+    // The request uses crop-relative centers. Restore the model's full-canvas centers.
+    for (const [i, caption] of comment[key].caption.char_captions.entries()) {
+      const id = operation.prompt.prompt_structure.characters[i].id;
+      caption.centers = [
+        sentPoint(request.model, readPoint(operation.prompt.params.positions[id]) ?? DEFAULT_POINT),
+      ];
     }
-  return Buffer.concat([pixels.subarray(0, -12), ...texts, pixels.subarray(-12)]);
+  }
+  delete pngText.Comment;
+  return appendPngText(pixels, {
+    ...pngText,
+    Description: request.input,
+    Comment: JSON.stringify(comment),
+  });
 }

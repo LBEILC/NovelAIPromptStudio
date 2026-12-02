@@ -1,5 +1,7 @@
 ---
 name: nai-studio
+metadata:
+  version: "2026.12.02"
 description: 通过本机 nai-studio 命令读取 NovelAI 图片和提示词，编辑 NovelAI Prompt Studio 工作台草稿，搜索和整理图片库，修改翻译词典并排队生成图片。用于用户已经授权的本地图片与提示词工作，不用于修改设置或访问密钥。
 ---
 
@@ -14,7 +16,7 @@ description: 通过本机 nai-studio 命令读取 NovelAI 图片和提示词，�
 1. 用 `workbench.list` 找到目标标签页，用 `workbench.get` 读取完整草稿、块和修订号。不要猜测标签页 ID、角色 ID 或块的位置。
 2. 修改已有草稿时带上刚读到的 `expectedRevision`。范围 `scope` 使用返回的 `document.scopes[].scope.key`，块 `block` 和 Tag `index` 从 0 开始。
 3. 每次成功修改后，使用返回的新修订号。遇到 `conflict`，重新读取；用户可能正在编辑同一块，不要反复强制重试，也不要省略修订号覆盖内容。保留用户的新输入，重新判断原任务是否仍适用。
-4. `app_busy` 表示软件还没准备好或正在迁移图片库，稍后再试。`not_found` 时重新列出目标，`invalid_input` 时核对 `help`，`forbidden` 时停止这项操作。
+4. `app_busy` 表示软件还没准备好或正在迁移图片库，稍后再试。`not_found` 时重新列出目标，`invalid_input` 时核对 `help`，`forbidden` 时停止这项操作，把 `message` 原话告诉用户。
 
 修改工作台草稿会立即出现在界面中。当前标签页会显示“Agent 修改了提示词”和“撤销”。只需要读提示词时，用 `image.read` 或 `library.get`，不要为此打开标签页。为了读取或试一下才打开的标签页，任务做完后用 `workbench.close` 关掉；改过提示词、需要用户查看或生成的标签页保留，并在回复里告诉用户留下了哪几个。不要关闭不是这次任务打开的标签页。关掉的标签页用户可以按 Ctrl Shift T 找回。存入图片库是单独的明确动作：它保存当前提示词记录，图片文件本身不变；已有的同一张图片不会重复导入。
 
@@ -22,7 +24,12 @@ description: 通过本机 nai-studio 命令读取 NovelAI 图片和提示词，�
 
 ## 最小例子
 
-常用块和角色保存在本机素材中。`material.save` 保存整个块；省略 `block` 时保存指定角色的块和负面提示词。`material.insert` 复制到草稿并登记一次使用，不修改素材原件。删除与改名只开放给界面。
+常用块和角色保存在本机素材中。`material.save` 保存整个块；省略 `block` 时保存指定角色的块和负面提示词。`material.insert` 复制到草稿并登记一次使用，不修改素材原件。用 `material.rename` 改名，用 `material.meta` 修改标签、示例图片和封面。`material.delete` 将常用块、角色、整套或随机池移入素材回收站。`vibe.rename` 修改 Vibe 名称，`vibe.delete` 将它移入同一回收站。用 `material.trash.list` 查看，或用 `material.restore {ids}` 恢复。恢复后 id 不变，随机池重名时会自动加编号，并在 `renamedFrom` 返回原名。
+
+```sh
+nai-studio material.delete --json '{"id":"MATERIAL"}'
+nai-studio material.restore --json '{"ids":["MATERIAL"]}'
+```
 
 ```sh
 nai-studio material.list
@@ -78,9 +85,9 @@ nai-studio dictionary.set-many --json '{"entries":[{"tag":"blue hair","translati
 
 ## 能力边界
 
-可以读取图片里的提示词和参数、工作台草稿、图片库与词典；可以编辑草稿、导入图片、存入图片库、起名、修改普通收藏集和词典。删除只会移入回收站。可以估算费用、排队生成、查询生成结果、切换版本、改分支名及从图片打开新作品。能发起放大、增强、扩图、局部重绘（花钱的照样待确认）。
+可以读取图片里的提示词和参数、工作台草稿、图片库与词典；可以编辑草稿、导入图片、存入图片库、起名、修改普通收藏集和词典。可以给素材和 Vibe 改名、移入素材回收站或恢复。用 `library.restore` 从图片库回收站恢复图片，用 `collection.create` 新建收藏集，用 `collection.update` 改名或修改智能收藏集的筛选规则。可以估算费用、排队生成、查询生成结果、切换版本、改分支名及从图片打开新作品。能发起放大、增强、变体、扩图、局部重绘（花钱的照样待确认）。
 
-不能永久删除、清空回收站、修改设置、读取或修改密钥、确认或取消待确认任务、停止生成。不要通过其他文件、旧接口或数据库绕过这些边界。安装命令行工具由用户在软件的“设置 → Agent”中完成；技能不自动更改系统或账号设置。
+不能永久删除图片或素材、清空图片库或素材回收站、删除收藏集、修改设置、读取或修改密钥、确认待确认任务（暂停、继续、取消与停止生成队列需用户在「设置 → Agent」开启「允许 Agent 管理队列」）。不要通过其他文件、旧接口或数据库绕过这些边界。安装命令行工具由用户在软件的“设置 → Agent”中完成；技能不自动更改系统或账号设置。
 
 ## 生成与版本
 
@@ -102,13 +109,35 @@ nai-studio work.restore-original --json '{"undo":"UNDO"}'
 
 `work.remove-original` 保留根版本的提示词、参数和后续版本。图库原图只移入回收站；文件原图仅从作品中去掉，不删除文件。将返回的 `undo` 传给 `work.restore-original` 可撤销，永久删除仍不向 Agent 开放。
 
-张数是正整数，不设产品上限；请求仍逐张发送。不要用循环自行重试失败任务。`generate.status` 返回任务状态、已生成的图片库 ID 与失败原因，不带内嵌图片数据。不带 `id` 时返回全部未结束任务和最近 20 条已结束任务；`limit` 可设为 1–100，调整已结束任务条数，例如 `nai-studio generate.status --json '{"limit":100}'`。已结束记录只保留最近 100 条，生成图片和版本不受影响。正常退出会取消未发出的任务；异常退出后保留待确认任务、继续排队任务，正在发送的任务转为待确认，避免自动重复收费。尺寸取最近的 64 倍数。账号、生成设置、确认、放弃与停止仅供界面使用，命令行返回 `forbidden`。
+张数是正整数，不设产品上限；请求仍逐张发送。不要用循环自行重试失败任务。`generate.status` 返回任务状态、已生成的图片库 ID 与失败原因，不带内嵌图片数据。不带 `id` 时返回全部未结束任务和最近 20 条已结束任务；`limit` 可设为 1–100，调整已结束任务条数，例如 `nai-studio generate.status --json '{"limit":100}'`。已结束记录只保留最近 100 条，生成图片和版本不受影响。重启后，队列里还有未结束的任务时会暂停。尺寸取最近的 64 倍数。账号、生成设置和确认仅供界面使用。暂停、继续、取消、停止需要用户先在「设置 → Agent」打开「允许 Agent 管理队列」，关闭时返回 `forbidden`。
+
+### 管理队列
+
+先读 `generate.status`。`settings.agentQueueControl` 表示用户是否已允许管理队列，`paused` 表示队列是否暂停。权限关闭时跳过操作，把提示原话告诉用户：「Agent 管理队列未开启：请在「设置 → Agent」中打开「允许 Agent 管理队列」」。
+
+只按用户的明确指示管理队列。授权覆盖用户和 Agent 排的任务，不要为了让自己的任务先跑而取消用户的任务，也不要擅自继续已暂停的队列。继续前先用 `generate.status` 查看将要发送的任务，告诉用户前面有几个、谁排的、预计消耗多少 Anlas 或生成几张，并说明继续会依次发送这些任务并按账号规则计费。用户同意后再运行 `generate.resume`。
+
+用 `generate.cancel` 取消排队中、待确认或失败的任务。用户可在软件通知里于 10 秒内撤销。用 `generate.stop` 停止正在生成的任务，当前这张完成后停止。确认待确认任务、调整顺序、修改张数和重试仍只供界面使用。若要让 Agent 自己的生成直接发出，请用户把生成方式改成「直接生成」，每日上限照常生效。
+
+```sh
+nai-studio generate.status --json '{}'
+nai-studio generate.cancel --json '{"ids":["JOB"]}'
+nai-studio generate.stop --json '{"id":"JOB"}'
+nai-studio generate.pause --json '{}'
+nai-studio generate.resume --json '{}'
+```
+
 # 参数与参考
 
 读取 `workbench.get` 的 `tab.project.params`、`references` 和修订号后修改草稿；这些命令沿用编辑冲突与撤销规则。
 
 ```sh
 nai-studio params.set --json '{"tabId":"tab-id","expectedRevision":0,"patch":{"steps":23,"quality":"Standard"}}'
+```
+
+角色位置写在 `patch.positions`，键是角色 id，值如 `{"x":0.25,"y":0.6}`。两轴的范围都是 0–1，左上角为 (0, 0)，右下角为 (1, 1)。同时传 `"aiPositions":false` 才启用手动位置。V5 按原值发送。V4 和 V4.5 在发送前将坐标换成所在格的中心（5×5），且至少有两个角色才启用手动位置。旧格号（如 `"B4"`）仍可使用。
+
+```sh
 nai-studio reference.add-vibe --json '{"tabId":"tab-id","path":"/path/to/reference.png"}'
 nai-studio reference.add-precise --json '{"tabId":"tab-id","imageId":"image-id"}'
 nai-studio reference.set-image --json '{"tabId":"tab-id","id":"reference-id","path":"/path/to/reference.png"}'
@@ -160,7 +189,7 @@ nai-studio branch.restore --json '{"undo":"UNDO"}'
 
 每张图发送前使用独立于 Seed 的随机数抽一次；版本和工作台保留模板，模板复制也保留记号。图片自身的提示词来自服务返回的实际结果。`version.list` 的 `versions[].images[].random.blocks` 返回记号原文 `source`、池名 `pool`、范围 `scope`、UTF-16 偏移 `start`、实际替换文字 `text` 及条目 `entries`（`id,text,rendered,weights?`）。
 
-`version.apply-random {tabId,versionId,imageId,expectedRevision?}` 将所选图片抽到的内容写入当前草稿，按范围、原位置和原记号匹配，返回更新后的工作台、`applied` 数量及未匹配的 `skipped` 记录。`imageId` 可用版本图片记录 id 或图库 projectId。池子改名同步所有打开的草稿，保留历史版本；删除池子保留草稿，后续生成会报错。
+`version.apply-random {tabId,versionId,imageId,expectedRevision?}` 将所选图片抽到的内容写入当前草稿，按范围、原位置和原记号匹配，返回更新后的工作台、`applied` 数量及未匹配的 `skipped` 记录。`imageId` 可用版本图片记录 id 或图库 projectId。池子改名同步所有打开的草稿，保留历史版本；删除池子会将它移入素材回收站，草稿保留。在池子恢复前，生成时找不到同名池会报错。用 `material.restore` 恢复后即可照常抽取。
 
 这些命令不改变生成授权规则：Agent 仍须遵守用户授权和应用的待确认机制，不能代替用户确认生成或修改账号设置。
 
@@ -187,7 +216,7 @@ nai-studio generate.director --json '{"tabId":"TAB","imageId":"IMAGE","tool":"em
 
 只有上色、换表情能给 `prompt`（可空）和 `defry`（整数 0–5，0 最强，默认 0）。换表情必须给 `emotion`，适合正面清楚的单人脸；允许值见 `help`。其他工具不能带这些参数。工具提示词保存在 `operationDetails.toolPrompt`，源版本提示词和参数保存在版本快照。请求失败或中断可能已扣费，先检查状态和结果，再决定是否明确重试。
 
-能发起放大、增强、扩图、局部重绘（花钱的照样待确认）。先用 `version.list {tabId}` 找到图片：版本图片取 `images[].projectId`，原图取根版本的 `project.id`。先估价、看结果再发起，默认进入 `pending`；Agent 不能自己确认，也不能改变账号或确认设置。用户设为直接生成时照设置排队，超过每日花费上限仍待确认；中转站按每日张数限制。完成后另起一版，不切换用户正在看的图。
+能发起放大、增强、变体、扩图、局部重绘（花钱的照样待确认）。先用 `version.list {tabId}` 找到图片：版本图片取 `images[].projectId`，原图取根版本的 `project.id`。从文件或剪贴板打开、还没存入图片库的原图，也能直接放大、增强、变体、扩图、局部重绘；第一个任务发出时原图自动存入图片库，根版本的 `project.id` 变成图片库 ID，之后以 `version.list` 返回的为准（旧 ID 在同一作品内仍可用）。先估价、看结果再发起，默认进入 `pending`；Agent 不能自己确认，也不能改变账号或确认设置。用户设为直接生成时照设置排队，超过每日花费上限仍待确认；中转站按每日张数限制。完成后另起一版，不切换用户正在看的图。
 
 将下面的 `TAB`、`IMAGE` 换成实际 ID。发起时可附 `expectedRevision`，按前面的修订号规则处理冲突。
 
@@ -197,11 +226,15 @@ nai-studio generate.estimate-op --json '{"tabId":"TAB","imageId":"IMAGE","op":"u
 nai-studio generate.upscale --json '{"tabId":"TAB","imageId":"IMAGE"}'
 nai-studio generate.estimate-op --json '{"tabId":"TAB","imageId":"IMAGE","op":"enhance","magnitude":2,"scale":1}'
 nai-studio generate.enhance --json '{"tabId":"TAB","imageId":"IMAGE","magnitude":2,"scale":1}'
+nai-studio generate.estimate-op --json '{"tabId":"TAB","imageId":"IMAGE","op":"variations","count":3}'
+nai-studio generate.variations --json '{"tabId":"TAB","imageId":"IMAGE","count":3}'
 nai-studio generate.estimate-outpaint --json '{"tabId":"TAB","imageId":"IMAGE","edges":{"left":64,"right":0,"top":0,"bottom":0}}'
 nai-studio generate.outpaint --json '{"tabId":"TAB","imageId":"IMAGE","edges":{"left":64,"right":0,"top":0,"bottom":0}}'
 ```
 
 放大和增强使用源图版本的提示词和参数。增强估价与发起命令均可用 `steps` 单独指定步数（1–50 的整数），省略时沿用源图版本的步数。源图为 Medium 档时固定使用 14 步。
+
+变体以所选图为底图，强度 0.8、噪声 0.1。使用源图那一版的提示词和参数生成 `count` 张相似的图（1–100 张），每张使用新 Seed，结果保存到同一个新版本。花钱时按上述确认设置进入待确认。
 
 局部重绘和扩图使用编辑器草稿。扩图未指定 `mode` 时采用估价返回的 `recommended`。修改提示词时写清新区域里要有什么。
 

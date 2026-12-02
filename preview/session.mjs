@@ -429,6 +429,15 @@ export async function createSession(services, images, emit, empty = false) {
         const { item } = await call('material.pool.create', { name });
         await call('material.pool.replace', { id: item.id, text });
       }
+      // 素材回收站：由 Agent 删掉的一个随机池
+      {
+        const { item } = await call('material.pool.create', { name: '旧版服饰池' });
+        await call('material.pool.replace', {
+          id: item.id,
+          text: 'school uniform\nsailor dress\nhoodie\nkimono',
+        });
+        await call('material.pool.delete', { id: item.id }, 'agent');
+      }
       database.upsertTagDictionary(
         ['umbrella', 'film grain', 'standing'].map((tag, i) => ({
           tag,

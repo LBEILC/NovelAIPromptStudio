@@ -1,6 +1,6 @@
 // 工作台（doc/design.md 2.9、2.14）：三栏，左边版本（配置了 NovelAI 账号时才有）、中间舞台、右边提示词栏。
 // 切换标签页：图片朝新标签页的方向换内容，提示词栏只淡出淡入。提示词栏左边线可以拖宽（最窄 --prompt-min-w）。
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WorkbenchEditor, type EditorProps } from './Prompt';
 import { WorkbenchImage } from './Image';
 import { GenerationBar, GenerationSetup } from './GenerationBar';
@@ -53,6 +53,16 @@ export default function WorkbenchPage(p: WorkbenchPageProps) {
   const [refHighlight, setRefHighlight] = useState('');
   const ptab = (tab && ptabs[tab.id]) || 'prompt';
   const setPtab = (t: PromptTab) => tab && setPtabs((m) => ({ ...m, [tab.id]: t }));
+  // 拖图用作底图、添加为参考以后切到「参考」页签，看得到加上的那一个（2.14「拖入图片」）
+  const tabId = tab?.id;
+  useEffect(() => {
+    const show = (e: Event) => {
+      const t = (e as CustomEvent<PromptTab>).detail;
+      if (tabId) setPtabs((m) => ({ ...m, [tabId]: t }));
+    };
+    window.addEventListener('workbench-show-pane', show);
+    return () => window.removeEventListener('workbench-show-pane', show);
+  }, [tabId]);
   const base = useBaseProject(tab || null, generation.settings.hasToken);
   const prompt = useRef<HTMLDivElement>(null);
   const rz = useResizable(prompt, {
@@ -159,14 +169,15 @@ export default function WorkbenchPage(p: WorkbenchPageProps) {
               <Icon name={p.loading ? 'loader-4-line' : 'folder-open-line'} />
               打开图片
             </button>
+            {/* 没有令牌也能新建，生成时再引导去设置（doc/design.md 2.26a） */}
+            {p.onNewBlank && (
+              <button className="btn" data-feature="new-blank-empty" onClick={p.onNewBlank}>
+                新建空白作品
+              </button>
+            )}
             {p.onBrowseLibrary && (
               <button className="btn" onClick={p.onBrowseLibrary}>
                 从图片库打开
-              </button>
-            )}
-            {generation.settings.hasToken && p.onNewBlank && (
-              <button className="btn" onClick={p.onNewBlank}>
-                新建空白作品
               </button>
             )}
             <button className="btn quiet" onClick={p.onClipboardImage}>
@@ -195,6 +206,7 @@ export default function WorkbenchPage(p: WorkbenchPageProps) {
         onSaveLibrary={p.onSaveLibrary}
         onReveal={p.onReveal}
         onRevealVibe={p.onRevealVibe}
+        onConfigure={p.onConfigureGeneration}
         onShowReference={
           tab.project?.references?.vibes.length
             ? (i) => {

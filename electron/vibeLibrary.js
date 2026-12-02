@@ -96,21 +96,25 @@ export function describeVibe(doc) {
 export function createVibeLibrary(connection) {
   // Additive table: historical retired vibe tables and old library records remain untouched.
   connection.exec(
-    'CREATE TABLE IF NOT EXISTS reference_vibes (id TEXT PRIMARY KEY, document_json TEXT NOT NULL)',
+    'CREATE TABLE IF NOT EXISTS reference_vibes (id TEXT PRIMARY KEY, document_json TEXT NOT NULL, deleted_at TEXT, deleted_by TEXT)',
   );
   const get = (id) => {
-    const row = connection.prepare('SELECT document_json FROM reference_vibes WHERE id=?').get(id);
+    const row = connection
+      .prepare('SELECT document_json FROM reference_vibes WHERE id=? AND deleted_at IS NULL')
+      .get(id);
     return row ? JSON.parse(row.document_json) : null;
   };
   const save = (document) =>
     connection
       .prepare(
-        'INSERT INTO reference_vibes VALUES (?,?) ON CONFLICT(id) DO UPDATE SET document_json=excluded.document_json',
+        'INSERT INTO reference_vibes(id,document_json) VALUES (?,?) ON CONFLICT(id) DO UPDATE SET document_json=excluded.document_json WHERE reference_vibes.deleted_at IS NULL',
       )
       .run(document.id, JSON.stringify(document));
   function* documents() {
     for (const row of connection
-      .prepare('SELECT document_json FROM reference_vibes ORDER BY rowid DESC')
+      .prepare(
+        'SELECT document_json FROM reference_vibes WHERE deleted_at IS NULL ORDER BY rowid DESC',
+      )
       .iterate())
       yield JSON.parse(row.document_json);
   }
@@ -152,7 +156,53 @@ export function createVibeLibrary(connection) {
     },
     documents,
     list: () => Array.from(documents(), describeVibe),
-    remove: (id) => connection.prepare('DELETE FROM reference_vibes WHERE id=?').run(id),
+    isTrashed: (id) =>
+      !!connection
+        .prepare('SELECT 1 FROM reference_vibes WHERE id=? AND deleted_at IS NOT NULL')
+        .get(id),
+    trashList: () =>
+      Array.from(
+        connection
+          .prepare(
+            'SELECT * FROM reference_vibes WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC',
+          )
+          .iterate(),
+        (row) => {
+          const { id, name, thumbnail, models } = describeVibe(JSON.parse(row.document_json));
+          return {
+            id,
+            kind: 'vibe',
+            name,
+            vibe: { thumbnail, models },
+            deletedAt: row.deleted_at,
+            deletedBy: row.deleted_by,
+          };
+        },
+      ),
+    trash: (id, by) =>
+      connection
+        .prepare(
+          'UPDATE reference_vibes SET deleted_at=?, deleted_by=? WHERE id=? AND deleted_at IS NULL',
+        )
+        .run(new Date().toISOString(), by, id).changes,
+    restore(id) {
+      if (
+        connection
+          .prepare(
+            'UPDATE reference_vibes SET deleted_at=NULL, deleted_by=NULL WHERE id=? AND deleted_at IS NOT NULL',
+          )
+          .run(id).changes
+      )
+        return { id, kind: 'vibe', name: get(id).name };
+    },
+    purge(id) {
+      return id === undefined
+        ? connection.prepare('DELETE FROM reference_vibes WHERE deleted_at IS NOT NULL').run()
+            .changes
+        : connection
+            .prepare('DELETE FROM reference_vibes WHERE id=? AND deleted_at IS NOT NULL')
+            .run(id).changes;
+    },
     async resolve(ref, model, encode) {
       let doc = ref.libraryId ? get(ref.libraryId) : null;
       if (!doc && ref.thumbnail) {
@@ -179,7 +229,9 @@ export function createVibeLibrary(connection) {
       if (!doc?.image || ref.information === null)
         throw new Error('参考图没有适用于此模型的编码或原图');
       if (!encode) return { pending: true, cacheKey: `${doc.id}:${model}:${ref.information}` };
-      const wasStored = !!get(doc.id);
+      const wasStored = !!connection
+        .prepare('SELECT 1 FROM reference_vibes WHERE id=?')
+        .get(doc.id);
       const encoding = await encode({
         image: doc.image,
         model,
@@ -198,7 +250,7 @@ export function createVibeLibrary(connection) {
         encoding,
         params: { information_extracted: ref.information },
       };
-      save(doc);
+      if (!save(doc).changes) return { encoding };
       return { encoding, libraryId: doc.id, file: `${doc.id}.naiv4vibe` };
     },
   };

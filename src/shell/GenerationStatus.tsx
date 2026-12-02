@@ -26,9 +26,11 @@ const busyVerb = (op?: string) =>
         ? '重绘中'
         : op === 'outpaint'
           ? '扩图中'
-          : op === 'director'
-            ? '处理中'
-            : '生成中';
+          : op === 'variations'
+            ? '生成变体中'
+            : op === 'director'
+              ? '处理中'
+              : '生成中';
 const OP: Record<string, string> = {
   upscale: '放大',
   enhance: '增强',
@@ -36,6 +38,7 @@ const OP: Record<string, string> = {
   outpaint: '扩图',
   img2img: '图生图',
   director: '导演工具',
+  variations: '变体',
 };
 
 /** 第几张；扩图按边分块时是第几块（"扩图中 1 / 2"） */
@@ -246,6 +249,46 @@ export function GenerationStatus({
         });
     }
   }, [state.jobs]);
+
+  // Agent 管理队列（设置 → Agent 里打开以后）：每次操作通知一声，取消的能撤销、继续的能马上再暂停
+  const controlSeen = useRef(state.agentControl?.id ?? '');
+  useEffect(() => {
+    const c = state.agentControl;
+    if (!c || c.id === controlSeen.current) return;
+    controlSeen.current = c.id;
+    if (Date.parse(c.at) < opened.current) return;
+    const jobs = c.jobIds
+      .map((id) => state.jobs.find((j) => j.id === id))
+      .filter((j): j is GenerationJob => !!j);
+    const what = jobs.length === 1 ? `「${jobs[0].name}」` : `${c.jobIds.length} 个任务`;
+    const view = { label: '查看', onClick: () => setOpen(true) };
+    const left = state.jobs.filter((j) => j.state === 'queued' && !j.deferred).length;
+    if (c.action === 'resume')
+      notify({
+        text: left ? `Agent 继续了生成队列，${left} 个任务将依次生成` : 'Agent 继续了生成队列',
+        action: left ? { label: '暂停', onClick: () => run(invokeUI('generate.pause', {})) } : view,
+        source: 'background',
+      });
+    if (c.action === 'pause')
+      notify({ text: 'Agent 暂停了生成队列', action: view, source: 'background' });
+    if (c.action === 'stop')
+      notify({
+        text: `Agent 停止了${what}`,
+        action: view,
+        source: 'background',
+      });
+    if (c.action === 'cancel')
+      notify({
+        text: `Agent 取消了${what}`,
+        duration: 10_000,
+        action: {
+          label: '撤销',
+          onClick: () =>
+            run(Promise.all(c.jobIds.map((id) => invokeUI('generate.restore', { id })))),
+        },
+        source: 'background',
+      });
+  }, [state.agentControl]);
 
   const pending = state.jobs.filter((j) => j.state === 'pending');
   const running = state.jobs.find((j) => j.state === 'generating');
@@ -682,9 +725,9 @@ export function GenerationStatus({
     j.state === 'skipped'
       ? `已跳过：完成 ${j.completed} / ${j.count} 张`
       : j.state === 'canceled'
-        ? j.completed
-          ? `已停止：完成 ${j.completed} 张`
-          : '已取消'
+        ? `${j.endedBy === 'agent' ? 'Agent ' : ''}${
+            j.completed ? `已停止：完成 ${j.completed} 张` : '已取消'
+          }`
         : `${j.completed} 张`;
   const clock = (iso?: string) => {
     if (!iso) return '';
@@ -791,6 +834,7 @@ export function GenerationStatus({
               : queued.length
                 ? `队列已暂停，${queued.length} 个任务等待中。可继续在工作台点击「加入队列」，排好后点击「继续」`
                 : '队列已暂停：在工作台点击「加入队列」仅排队不发送，排好后点击「继续」一起生成'}
+            {state.settings.agentQueueControl && '。已允许 Agent 管理队列，Agent 也可以继续'}
           </div>
         )}
         {(running || line.length > 0) && (

@@ -247,12 +247,35 @@ it('edits parameters and references through Agent commands, with revision, undo,
     await fs.writeFile(single, JSON.stringify(extra));
     await call('vibe.import', { paths: [single] }, 'ui');
     const selected = await call('reference.add-vibe', { tabId, libraryId: extra.id });
-    await call('vibe.delete', { id: extra.id }, 'ui');
+    await call('vibe.delete', { id: extra.id }, 'agent');
+    expect((await call('material.trash.list')).items).toContainEqual(
+      expect.objectContaining({ id: extra.id, kind: 'vibe', deletedBy: 'agent' }),
+    );
+    expect((await call('material.vibes', {}, 'ui')).items.some((v) => v.id === extra.id)).toBe(
+      false,
+    );
+    expect(
+      await commands.dispatch('reference.add-vibe', { tabId, libraryId: extra.id }, 'agent'),
+    ).toMatchObject({ error: { code: 'not_found' } });
+    expect(
+      await commands.dispatch('vibe.rename', { id: extra.id, name: 'new' }, 'agent'),
+    ).toMatchObject({ error: { code: 'not_found' } });
     expect((await call('vibe.library')).items).toEqual(library);
     expect((await call('workbench.get', { tabId })).tab.project.references.vibes).toEqual(
       selected.tab.project.references.vibes,
     );
     expect((await call('generate.estimate', { tabId, count: 1 })).parts.encode).toBe(0);
+    expect(await call('material.restore', { ids: [extra.id] })).toMatchObject({
+      items: [{ kind: 'vibe', id: extra.id }],
+    });
+    expect((await call('vibe.library')).items.some((v) => v.id === extra.id)).toBe(true);
+    expect((await call('material.vibes', {}, 'ui')).items.some((v) => v.id === extra.id)).toBe(
+      true,
+    );
+    await call('vibe.delete', { id: extra.id }, 'ui');
+    expect(
+      await call('material.trash.delete-permanently', { ids: [extra.id, library[0].id] }, 'ui'),
+    ).toEqual({ deleted: 1 });
     const dropped = await call('params.set', {
       tabId,
       patch: { model: 'nai-diffusion-5-full' },

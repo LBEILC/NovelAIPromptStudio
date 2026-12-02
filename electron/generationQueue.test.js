@@ -113,6 +113,28 @@ it('defers in place, orders queued work, restores removals and appends confirmed
   expect(q.status(a.id)).toMatchObject({ state: 'skipped', skipped: true, completed: 1, count: 4 });
   await q.close();
 });
+it('retains an Agent cancellation in history after the ten-second undo window', async () => {
+  vi.useFakeTimers();
+  const { queue } = fixture();
+  try {
+    queue.pause();
+    const job = queue.start(input());
+    queue.cancel([job.id], 'agent');
+    vi.advanceTimersByTime(9999);
+    queue.restoreRemoved(job.id);
+    expect(queue.status(job.id)).not.toHaveProperty('endedBy');
+    queue.cancel([job.id], 'agent');
+    vi.advanceTimersByTime(10000);
+    expect(() => queue.restoreRemoved(job.id)).toThrow('暂无可恢复的任务');
+    expect(queue.status()).toMatchObject([
+      { id: job.id, state: 'canceled', endedBy: 'agent', undoAvailable: false },
+    ]);
+  } finally {
+    await queue.close();
+    vi.useRealTimers();
+  }
+});
+
 it('clamps an in-flight count to completed plus one and disallows editing continuous work', async () => {
   const { queue: q, sends, sent, state } = fixture();
   const a = q.start(input(4));
@@ -126,16 +148,14 @@ it('clamps an in-flight count to completed plus one and disallows editing contin
   expect(() => q.setCount(continuous.id, 2)).toThrow();
   await q.close();
 });
-it('restricts every queue mutation to UI callers', () => {
+it('restricts confirmation, edits, restore and retry to UI callers', () => {
   for (const [name, input] of Object.entries({
-    pause: {},
-    resume: {},
+    confirm: { ids: ['a'] },
     'set-count': { id: 'a', count: 2 },
     skip: { id: 'a' },
     defer: { id: 'a', deferred: true },
     move: { id: 'a' },
     restore: { id: 'a' },
-    cancel: { ids: ['a'] },
     retry: { id: 'a' },
   })) {
     expect(() => validateCommand(`generate.${name}`, input, 'agent')).toThrow();

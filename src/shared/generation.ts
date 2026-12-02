@@ -46,6 +46,8 @@ export interface GenerationSettings {
   relayKeyReadable?: boolean;
   continuous: boolean;
   agentMode: 'confirm' | 'direct';
+  /** 允许 Agent 暂停、继续队列，取消或停止其中的任何任务（默认关闭，doc/design.md 2.22） */
+  agentQueueControl?: boolean;
   limitEnabled: boolean;
   dailyLimit: number;
   spentDate?: string;
@@ -120,7 +122,7 @@ export interface DirectorInput {
   emotion?: DirectorEmotion;
 }
 export interface ImageOperation {
-  kind: 'upscale' | 'enhance' | 'img2img' | 'inpaint' | 'outpaint' | 'director';
+  kind: 'upscale' | 'enhance' | 'img2img' | 'inpaint' | 'outpaint' | 'director' | 'variations';
   tool?: DirectorTool;
   toolPrompt?: string;
   defry?: number;
@@ -191,6 +193,8 @@ export interface GenerationJob {
   progress?: number | null;
   branchNotice?: string;
   limitReached?: boolean;
+  /** 由 Agent 取消或停止的任务（队列面板"最近完成"写明是 Agent） */
+  endedBy?: 'agent';
   parentNumber?: number;
   summary?: string;
   estimate?: number;
@@ -219,8 +223,16 @@ export interface GenerationJob {
   finishedAt?: string;
   project: ImageProject;
 }
+/** Agent 最近一次管理队列的操作；id 每次不同，界面据此通知一次 */
+export interface AgentQueueControl {
+  id: string;
+  action: 'pause' | 'resume' | 'cancel' | 'stop';
+  jobIds: string[];
+  at: string;
+}
 export interface GenerationStatus {
   paused: boolean;
+  agentControl?: AgentQueueControl | null;
   spentToday?: number;
   today?: import('./usage').UsageSummary;
   undo?: { id: string; index: number; count: number; state: string }[];

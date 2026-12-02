@@ -111,9 +111,7 @@ export function rowsOf(widths: number[], rowW: number) {
 export type Row = { key: string; render: (leaving: boolean) => React.ReactNode };
 
 /**
- * 局部重绘那一版实际用的提示词（doc/design.md 2.35 补充，1.8.6）：快照照旧是源图那一版的
- * （和图片文件里的元数据一致），这次重绘用的草稿记在操作记录里。版本栏、悬停对比、两张图对比
- * 都拿它来比，写成"重绘提示词"；没有记录的（旧版本）退回快照。
+ * 版本栏、悬停和两图对比优先使用操作记录里的重绘草稿，兼容保存了源图快照的旧版本。
  */
 export function promptOf(v: {
   project: import('../shared/types').ImageProject;
@@ -218,6 +216,7 @@ const OP_VERB: Record<string, string> = {
   enhance: '增强',
   inpaint: '局部重绘',
   outpaint: '扩图',
+  variations: '变体',
 };
 const SIDES: [keyof NonNullable<ImageOperation['edges']>, string][] = [
   ['left', '左'],
@@ -233,6 +232,7 @@ export function opPlan(job: {
   operation?: string;
   operationDetails?: ImageOperation;
   parentNumber?: number;
+  count?: number;
 }) {
   const o = job.operationDetails,
     kind = job.operation || o?.kind || '';
@@ -258,7 +258,9 @@ export function opPlan(job: {
             ? `${DIRECTOR_TOOL[o?.tool || ''] || '导演工具'}：${src}${o?.sent ? ` · 发送尺寸 ${o.sent.width} × ${o.sent.height}` : ''}`
             : kind === 'outpaint'
               ? `给${src}扩图${edges ? ` · ${edges}` : ''} · ${o?.mode === 'edges' ? `按边分块 ${o.blocks?.length || 1} 次` : '一次画完'}`
-              : '';
+              : kind === 'variations'
+                ? `以${src}为底图生成变体${job.count ? ` · ${job.count} 张` : ''}`
+                : '';
   const prompt =
     kind === 'inpaint' || kind === 'outpaint' ? o?.prompt?.metadata?.prompt_raw?.trim() || '' : '';
   return {

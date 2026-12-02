@@ -9,6 +9,60 @@ import { describeVibe, referenceImage } from '../vibeLibrary.js';
 import { promptDocumentProject } from '../../src/lib/promptDocument.ts';
 import { CommandError } from './registry.js';
 
+export function applyParameterPatch(p, patch, dropReferences, library) {
+  const requested = { ...p.params, ...patch },
+    caps = MODEL_CAPS[requested.model];
+  if ((p.prompt_structure?.characters.length || 0) > caps.maxCharacters)
+    throw new CommandError('invalid_input', '目标模型的角色数量上限不足');
+  const incompatible =
+    (!caps.references && p.references.vibes.length) ||
+    (!caps.precise && p.references.precise.length);
+  if (requested.model !== p.params.model && incompatible && !dropReferences)
+    throw new CommandError('needs_confirm', '切换模型需要移除参考图');
+  const next = normalizeSettings(requested),
+    notes = [];
+  // 只报目标模型没有的档位被换掉（doc/design.md 2.26）；Effort、噪声计划这类跟着模型走的不报。
+  // 界面把它们接在"已换成 V4 Full："后面
+  for (const [key, label, list] of [
+    ['quality', '质量 Tag 已改为', caps.qualities],
+    ['uc', '负面预设已改为', caps.ucPresets],
+  ])
+    if (requested[key] !== next[key] && !list.includes(requested[key]))
+      notes.push(`${label} ${next[key]}（${caps.name} 不支持 ${requested[key]}）`);
+  const references = structuredClone(p.references);
+  if (dropReferences && !caps.references && references.vibes.length) {
+    notes.push(`已移除 ${references.vibes.length} 个 Vibe`);
+    references.vibes = [];
+  }
+  if (dropReferences && !caps.precise && references.precise.length) {
+    notes.push(`已移除 ${references.precise.length} 个精确参考`);
+    references.precise = [];
+  }
+  if (next.effort === 'Medium' && references.precise.some((r) => r.thumbnail))
+    throw new CommandError('invalid_input', '使用精确参考时仅支持 High');
+  if (next.model !== p.params.model && caps.precise?.strengthMax === 1) {
+    const over = references.precise.filter((r) => r.strength > 1);
+    for (const r of over) r.strength = 1;
+    if (over.length) notes.push(`${over.length} 个精确参考的强度超过 1，已改为 1`);
+  }
+  if (next.model !== p.params.model)
+    for (const v of references.vibes) {
+      if (library.variant(v.libraryId && library.get(v.libraryId), next.model, v.information))
+        v.encode = null;
+      else if (v.thumbnail && v.information !== null) v.encode = 'changed';
+      else throw new CommandError('invalid_input', '参考图缺少目标模型的编码，无法切换');
+    }
+  return {
+    params: next,
+    references,
+    keptParameters:
+      patch.uc !== undefined
+        ? p.keptParameters.filter(([key]) => key !== 'tag_hint_uc_preset')
+        : p.keptParameters,
+    notes,
+  };
+}
+
 export function parameterCommands({ services, tab, edit, revision, unlocked }) {
   const library = services.database.vibeLibrary;
   const fail = (message) => {
@@ -123,52 +177,13 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
   }
   return {
     'params.set': async (input) => {
-      const p = draft(input),
-        requested = { ...p.params, ...input.patch },
-        caps = MODEL_CAPS[requested.model];
-      if ((p.prompt_structure?.characters.length || 0) > caps.maxCharacters)
-        fail('目标模型的角色数量上限不足');
-      const incompatible =
-        (!caps.references && p.references.vibes.length) ||
-        (!caps.precise && p.references.precise.length);
-      if (requested.model !== p.params.model && incompatible && !input.dropReferences)
-        throw new CommandError('needs_confirm', '切换模型需要移除参考图');
-      const next = normalizeSettings(requested),
-        notes = [];
-      // 只报目标模型没有的档位被换掉（doc/design.md 2.26）；Effort、噪声计划这类跟着模型走的不报。
-      // 界面把它们接在"已换成 V4 Full："后面
-      for (const [key, label, list] of [
-        ['quality', '质量 Tag 已改为', caps.qualities],
-        ['uc', '负面预设已改为', caps.ucPresets],
-      ])
-        if (requested[key] !== next[key] && !list.includes(requested[key]))
-          notes.push(`${label} ${next[key]}（${caps.name} 不支持 ${requested[key]}）`);
-      const references = structuredClone(p.references);
-      if (input.dropReferences && !caps.references) references.vibes = [];
-      if (input.dropReferences && !caps.precise) references.precise = [];
-      if (next.effort === 'Medium' && references.precise.some((r) => r.thumbnail))
-        fail('使用精确参考时仅支持 High');
-      if (next.model !== p.params.model && caps.precise?.strengthMax === 1) {
-        const over = references.precise.filter((r) => r.strength > 1);
-        for (const r of over) r.strength = 1;
-        if (over.length) notes.push(`${over.length} 个精确参考的强度超过 1，已改为 1`);
-      }
-      if (next.model !== p.params.model)
-        for (const v of references.vibes) {
-          if (library.variant(v.libraryId && library.get(v.libraryId), next.model, v.information))
-            v.encode = null;
-          else if (v.thumbnail && v.information !== null) v.encode = 'changed';
-          else fail('参考图缺少目标模型的编码，无法切换');
-        }
-      const result = await update(input, (current) => ({
-        ...current,
-        params: next,
-        references,
-        keptParameters:
-          input.patch.uc !== undefined
-            ? current.keptParameters.filter(([key]) => key !== 'tag_hint_uc_preset')
-            : current.keptParameters,
-      }));
+      const { notes, ...changes } = applyParameterPatch(
+        draft(input),
+        input.patch,
+        input.dropReferences,
+        library,
+      );
+      const result = await update(input, (current) => ({ ...current, ...changes }));
       return { ...result, notes };
     },
     'reference.set-base': async (input, caller) => {
@@ -295,8 +310,9 @@ export function parameterCommands({ services, tab, edit, revision, unlocked }) {
       library.save(next);
       return { item: describeVibe(next) };
     },
-    'vibe.delete': ({ id }) => {
-      library.remove(id);
+    'vibe.delete': ({ id }, { source }) => {
+      if (!library.trash(id, source === 'agent' ? 'agent' : 'ui'))
+        throw new CommandError('not_found', 'Vibe 不存在');
       return {};
     },
     'vibe.library': () => ({ items: library.list() }),

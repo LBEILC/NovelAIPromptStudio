@@ -164,6 +164,7 @@ export function agentSetup(options) {
       'electron/commands/registry.js',
       'electron/commands/parameterValidation.js',
       'src/shared/params.ts',
+      'src/shared/positions.ts',
       'electron/appProfile.js',
     ]) {
       files.set(

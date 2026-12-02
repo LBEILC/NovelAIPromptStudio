@@ -67,6 +67,24 @@ it('leaves preferences without relays untouched and keeps slot secrets, caches a
     openPreferences(path.dirname(p.filePath), storage).generationSettings().relay.lastQuota,
   ).toBeNull();
 });
+it('persists alias maps per slot and replaces them together with the model list', () => {
+  const p = prefs();
+  const model = 'nai-diffusion-4-5-full';
+  const baseUrl = 'https://example.com';
+  const key = 'synthetic-key';
+  const aliases = { [model]: model + '-Euler' };
+  const slot = p.saveRelay({ baseUrl, key, models: [model], aliases });
+  const reopened = openPreferences(path.dirname(p.filePath), storage);
+  expect(reopened.relayAliases()).toEqual(aliases);
+  reopened.saveRelay({ baseUrl: 'https://other.invalid', key, models: [model] });
+  expect(reopened.relayAliases()).toEqual({});
+  reopened.switchRelay(slot);
+  reopened.saveRelayModels(slot, baseUrl, 'outdated-key', { models: [] });
+  expect(reopened.relayAliases()).toEqual(aliases);
+  reopened.saveRelayModels(slot, baseUrl, key, { models: [model] });
+  expect(reopened.relayAliases()).toEqual({});
+  expect(reopened.generationSettings().relay.models).toEqual([model]);
+});
 it('converts quota, caches per origin, and never puts keys in URLs', async () => {
   const fetchImpl = vi.fn(async (url, options) => {
     expect(url).not.toContain('synthetic');

@@ -14,17 +14,20 @@ import {
   buildImageOperation,
   estimateImageOperation,
   ENHANCE_MAGNITUDES,
+  VARIATION_SETTINGS,
 } from '../imageOperations.js';
+import { freezeRandomPrompt } from '../randomPrompt.js';
+import { normalizePromptSize, rawParameters } from '../params.js';
 import { checkRelayRequest, normalizeRelayUrl, relayRequestModel } from '../relay.js';
 import { saveWorkbenchImage } from './saveWorkbenchImage.js';
 import { createBlankProject } from '../workbench.js';
 import { buildProjectRequest } from '../parameterRequest.js';
 import fs from 'node:fs/promises';
-import { createGenerationStorage } from '../generationStorage.js';
+import { activeJob, createGenerationStorage } from '../generationStorage.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createNovelAIClient, estimateGeneration } from '../generation.js';
-import { createGenerationQueue } from '../generationQueue.js';
+import { createNovelAIClient, estimateGeneration, generationModel } from '../generation.js';
+import { bindJobOriginal, createGenerationQueue } from '../generationQueue.js';
 import { createWorkbenchTab } from '../../src/lib/workbenchSession.js';
 import { createPromptDocument } from '../../src/lib/promptDocument.ts';
 import { CommandError } from './registry.js';
@@ -83,15 +86,17 @@ export function generationCommands({
   const secretReadable = (s) =>
     s.secretStore !== 'denied' &&
     (s.connection === 'relay' ? s.relayKeyReadable !== false : s.officialTokenReadable !== false);
-  const client = (onRequestId) =>
-    createNovelAIClient({
-      token: settings().connection === 'relay' ? preferences.relayKey : preferences.novelAIToken,
-      connection: settings().connection,
-      baseUrl:
-        settings().connection === 'relay' ? settings().relay.baseUrl : services.generationBaseUrl,
+  const client = (onRequestId) => {
+    const { connection, relay } = preferences.generationSettings();
+    return createNovelAIClient({
+      token: connection === 'relay' ? preferences.relayKey : preferences.novelAIToken,
+      relayAliases: connection === 'relay' ? preferences.relayAliases() : undefined,
+      connection,
+      baseUrl: connection === 'relay' ? relay.baseUrl : services.generationBaseUrl,
       fetchImpl: services.fetcher,
       onRequestId,
     });
+  };
   const settings = () => {
     const s = preferences.generationSettings();
     const official = usage.summary('today', 'official');
@@ -112,6 +117,7 @@ export function generationCommands({
         : job.project,
     })),
     paused: queue.paused,
+    agentControl: queue.agentControl,
     spentToday: settings().spentToday,
     today: usage.summary('today', settings().connection, new Date(), settings().relay.baseUrl),
     settings: settings(),
@@ -183,7 +189,7 @@ export function generationCommands({
       if (settings().connection === 'relay') {
         const { baseUrl, key, result, slot } = await testRelay();
         if (quota !== current || shuttingDown) return;
-        preferences.saveRelayModels(slot, baseUrl, key, result?.models ?? null);
+        preferences.saveRelayModels(slot, baseUrl, key, result);
         subscription = null;
         accountError = '';
         publish();
@@ -285,6 +291,18 @@ export function generationCommands({
     );
   }
   const storage = createGenerationStorage(services.directory);
+  function pendingOriginal(workId) {
+    const original = versions.list(workId)[0]?.project;
+    return original?.autoSaveOriginal
+      ? { originalPending: true, originalId: original.id }
+      : { originalPending: false };
+  }
+  async function originalSaved(workId, tabId, originalId, image) {
+    queue.bindOriginal(workId, originalId, image);
+    const state = inpaintStates.get(tabId);
+    if (state?.imageId === originalId) state.imageId = image.id;
+    await storage.flush();
+  }
   const queue = createGenerationQueue({
     run: services.network?.run,
     persist: storage.schedule,
@@ -383,13 +401,11 @@ export function generationCommands({
               },
             )
           : { project: root.project };
-        job.originalPending = false;
-        job.project = {
-          ...job.project,
-          id: saved.project.id,
-          image_path: saved.project.image_path,
-          thumbnail_path: saved.project.thumbnail_path,
-        };
+        const originalId =
+          job.originalId ||
+          root.project.savedFromId ||
+          (root.project.autoSaveOriginal ? root.project.id : job.project.id);
+        await originalSaved(job.workId, job.tabId, originalId, saved.project);
       });
       if (job.operation === 'outpaint') return;
       if (job.operation === 'director') {
@@ -405,7 +421,7 @@ export function generationCommands({
         ).request;
         return;
       }
-      if (['upscale', 'enhance', 'inpaint'].includes(job.operation)) {
+      if (['upscale', 'enhance', 'variations', 'inpaint'].includes(job.operation)) {
         const preview = await buildImageOperation(
           { ...job.project, ...job.operationDetails.prompt },
           job.operationPath,
@@ -418,8 +434,31 @@ export function generationCommands({
             sample: job.operation === 'inpaint',
           },
         );
-        checkOperationRelay(preview.request, preview.pendingEncodes);
-        if (job.operation === 'inpaint') {
+        checkOperationRelay(preview.request, preview.pendingEncodes, job.operation);
+        if (job.operation === 'variations' && settings().connection !== 'relay') {
+          await refresh({ fresh: true, silent: true });
+          const price = estimateImageOperation(
+            preview.request,
+            subscription,
+            preview.pendingEncodes,
+          );
+          if (price.anlas > balance()) throw new Error('Anlas 不足');
+          const s = settings();
+          if (
+            job.source === 'agent' &&
+            !job.confirmed &&
+            s.limitEnabled &&
+            s.spentToday + price.anlas > s.dailyLimit
+          ) {
+            job.limitReached = true;
+            job.state = 'pending';
+            return;
+          }
+        }
+        if (
+          job.operation === 'inpaint' ||
+          (job.operation === 'variations' && !preview.pendingEncodes)
+        ) {
           job.random = preview.random;
           job.request = preview.request;
           job.referencesPrepared = true;
@@ -470,6 +509,7 @@ export function generationCommands({
         return false;
       }
       if (
+        job.operation !== 'variations' &&
         s.connection !== 'relay' &&
         job.source === 'agent' &&
         !job.confirmed &&
@@ -526,30 +566,54 @@ export function generationCommands({
           png,
           job.operationDetails,
           job.inpaintMask,
-          !!job.random?.blocks.length,
-        );
-        // A queued operation may share a mask with a version purged while waiting.
-        await storeInpaintMask(
-          job.inpaintMask,
-          services.assetsDirectory?.() ||
-            services.preferences?.librarySettings().assetsDirectory ||
-            services.directory,
+          job.request,
+          seed,
         );
       }
       const directory = path.join(services.directory, 'generated');
       await fs.mkdir(directory, { recursive: true });
       const file = path.join(directory, `${crypto.randomUUID()}.png`);
       await fs.writeFile(file, png, { flag: 'wx' });
-      const image = await services.importImage(file);
-      await store.exclusive(async () => {
-        const versionProject =
-          job.operation === 'enhance'
-            ? {
-                ...job.project,
-                params: { ...job.project.params, steps: job.request.parameters.steps },
-                metadata: { ...job.project.metadata, seed: String(seed) },
-              }
+      const imageId = await store.exclusive(async () => {
+        if (job.operation === 'inpaint') {
+          // A queued operation may share a mask with a version purged while waiting.
+          await storeInpaintMask(
+            job.inpaintMask,
+            services.assetsDirectory?.() ||
+              services.preferences?.librarySettings().assetsDirectory ||
+              services.directory,
+          );
+        }
+        const image = await services.importImage(file);
+        const submitted =
+          job.operation === 'inpaint'
+            ? { ...job.project, ...job.operationDetails.prompt }
             : job.project;
+        let versionProject = submitted;
+        if (job.operation === 'inpaint') {
+          // Keep editable tags, character IDs and random templates alongside the actual PNG metadata.
+          versionProject = {
+            ...submitted,
+            metadata: {
+              ...image.metadata,
+              prompt_raw: submitted.metadata.prompt_raw,
+              negative_prompt: submitted.metadata.negative_prompt,
+            },
+          };
+        } else if (job.operation === 'variations') {
+          const frozen = { ...submitted, ...job.operationDetails.prompt };
+          const { width, height } = job.request.parameters;
+          versionProject = {
+            ...frozen,
+            metadata: { ...frozen.metadata, width, height, seed: String(seed) },
+          };
+        } else if (job.operation === 'enhance') {
+          versionProject = {
+            ...submitted,
+            params: { ...submitted.params, steps: job.request.parameters.steps },
+            metadata: { ...submitted.metadata, seed: String(seed) },
+          };
+        }
         const version = versions.append({
           workId: job.workId,
           parentId: job.parentId,
@@ -588,7 +652,7 @@ export function generationCommands({
           current.versionImageId = image.id;
           current.source = { type: 'library', projectId: image.id, path: image.image_path };
           // Preserve a newer draft entered while the network request was running.
-          const changed = JSON.stringify(current.project) !== JSON.stringify(job.project);
+          const changed = JSON.stringify(current.project) !== JSON.stringify(submitted);
           const snapshot = {
             ...versionProject,
             blank: undefined,
@@ -597,11 +661,11 @@ export function generationCommands({
             image_path: image.image_path,
             thumbnail_path: image.thumbnail_path,
             metadata: {
-              ...job.project.metadata,
+              ...versionProject.metadata,
               ...(job.operation === 'outpaint'
                 ? { width: image.metadata.width, height: image.metadata.height }
                 : {}),
-              seed: ['inpaint', 'outpaint', 'director'].includes(job.operation)
+              seed: ['outpaint', 'director'].includes(job.operation)
                 ? job.project.metadata.seed
                 : String(seed),
               extra_json: image.metadata.extra_json,
@@ -609,14 +673,10 @@ export function generationCommands({
           };
           current.originalProject = snapshot;
           // 浮层中的步数只属于增强结果，草稿继续使用参数面板的值。
-          if (!changed)
+          if (!changed && job.operation !== 'variations')
             current.project = structuredClone({ ...snapshot, params: current.project.params });
           else {
-            // The draft differs from the job: edited while the request ran, or an
-            // image operation (enhance and inpaint keep the source version's
-            // prompt) started from a different draft. Keep its edits, but always
-            // display the saved result. Only outpaint changes the generation size; upscale
-            // and enhance keep the draft's size (the version row shows the pixel change).
+            // Keep newer edits while displaying the saved image.
             current.project = {
               ...current.project,
               id: image.id,
@@ -625,6 +685,15 @@ export function generationCommands({
               nsfw: image.nsfw,
               metadata: {
                 ...current.project.metadata,
+                ...(job.operation === 'inpaint'
+                  ? {
+                      extra_json: image.metadata.extra_json,
+                      ...(current.project.metadata.width === submitted.metadata.width &&
+                      current.project.metadata.height === submitted.metadata.height
+                        ? { width: image.metadata.width, height: image.metadata.height }
+                        : {}),
+                    }
+                  : {}),
                 ...(job.operation === 'outpaint'
                   ? { width: image.metadata.width, height: image.metadata.height }
                   : {}),
@@ -635,9 +704,10 @@ export function generationCommands({
           await store.save(session);
         }
         emit({ libraryChanged: true, tabId: job.tabId });
+        return image.id;
       });
       await fs.unlink(file);
-      return image.id;
+      return imageId;
     },
   });
   const full = (current) => ({
@@ -830,7 +900,7 @@ export function generationCommands({
         unavailable: '中转站不支持导演工具',
       });
   }
-  function checkOperationRelay(request, pending) {
+  function checkOperationRelay(request, pending, kind) {
     if (
       request.action === 'infill' &&
       settings().connection === 'relay' &&
@@ -847,23 +917,32 @@ export function generationCommands({
       !settings().relay.models.includes('nai-diffusion-5-curated')
     )
       throw new Error('中转站不提供放大所需的模型');
-    checkRelayRequest(settings(), request, pending);
+    checkRelayRequest(
+      settings(),
+      request,
+      pending,
+      kind === 'variations' ? '中转站不支持图生图，无法生成变体' : undefined,
+    );
   }
   async function sourceFor(input) {
     const current = tab(input.tabId);
     await ensure(current);
-    const parent =
-      versions.forImage(input.imageId, current.workId) ||
-      versions
-        .list(current.workId)
-        .find(
-          (v) =>
-            !v.parentId &&
-            v.project.id === input.imageId &&
-            !['removed', 'trashed'].includes(v.originState),
-        );
+    let imageId = input.imageId;
+    let parent = versions.forImage(imageId, current.workId);
+    if (!parent) {
+      const root = versions.list(current.workId)[0];
+      if (
+        imageId &&
+        root &&
+        (root.project.id === imageId || root.project.savedFromId === imageId) &&
+        !['removed', 'trashed'].includes(root.originState)
+      ) {
+        parent = root;
+        imageId = root.project.id;
+      }
+    }
     if (!parent) throw new CommandError('not_found', '图片不在此作品中');
-    const image = services.database.loadProject(input.imageId) || parent.project;
+    const image = services.database.loadProject(imageId) || parent.project;
     if (image.deleted_at) throw new CommandError('not_found', '图片不存在');
     return { current, parent, image };
   }
@@ -873,25 +952,28 @@ export function generationCommands({
       const current = tab(input.tabId),
         state = inpaintStates.get(current.id);
       if (!state) throw new CommandError('not_found', '当前没有正在进行的局部重绘');
-      if (input.imageId && input.imageId !== state.imageId)
+      const { image, parent } = await sourceFor(state);
+      const alias =
+        !parent.parentId && image.id === parent.project.id ? parent.project.savedFromId : undefined;
+      if (input.imageId && input.imageId !== image.id && input.imageId !== alias)
         throw new CommandError('invalid_input', 'imageId 与正在重绘的图片不一致');
       if (!state.mask) throw new CommandError('invalid_input', '请先涂抹需要重绘的区域');
-      const { image } = await sourceFor(state);
-      return currentMaskInput(input, state, image.image_path);
+      return currentMaskInput(input, { ...state, imageId: image.id }, image.image_path);
     }
     const { image } = await sourceFor(input);
     return resolveAgentMask(input, image.image_path);
   }
-  function agentPolicy(caller, price) {
-    const s = settings();
+  function agentPolicy(caller, price, s = settings()) {
+    const agent = caller?.source === 'agent';
+    const limitReached =
+      agent &&
+      s.connection !== 'relay' &&
+      s.limitEnabled &&
+      (s.spentToday || 0) + price.anlas > s.dailyLimit;
     return {
-      source: caller?.source === 'agent' ? 'agent' : 'user',
-      pending:
-        caller?.source === 'agent' &&
-        (s.agentMode !== 'direct' ||
-          (s.connection !== 'relay' &&
-            s.limitEnabled &&
-            (s.spentToday || 0) + price.anlas > s.dailyLimit)),
+      source: agent ? 'agent' : 'user',
+      pending: agent && (s.agentMode !== 'direct' || limitReached),
+      ...(limitReached ? { limitReached: true } : {}),
     };
   }
   async function operationFor(input) {
@@ -909,7 +991,7 @@ export function generationCommands({
         operation: {
           kind: 'director',
           ...parameters,
-          sourceProjectId: input.imageId,
+          sourceProjectId: image.id,
           ...(prompt !== undefined ? { toolPrompt: prompt } : {}),
           sent: { width: prepared.width, height: prepared.height },
         },
@@ -918,17 +1000,38 @@ export function generationCommands({
       };
     }
     // 局部重绘用编辑器里的草稿（2.35）；放大、增强用这张图自己那一版的提示词和参数（2.34）
-    const promptProject = input.op === 'inpaint' ? current.project : parent.project;
+    let promptProject = input.op === 'inpaint' ? current.project : parent.project;
+    const variations = input.op === 'variations';
+    const count = variations ? (input.count ?? 3) : 1;
+    let frozen;
+    if (variations) {
+      // Imported originals can have a default model supplied by parameter hydration.
+      if (!parent.parentId && image.id === parent.project.id) {
+        const raw = rawParameters(image);
+        const model = generationModel(raw.model_name || raw.model || image.metadata.model);
+        if (!model || !/^nai-diffusion-(5|4-5)-/.test(model))
+          throw new Error('此模型不支持生成变体');
+      }
+      frozen = freezeRandomPrompt(
+        promptProject,
+        parent.images.find((entry) => entry.projectId === image.id)?.random,
+      );
+      if (frozen) promptProject = { ...promptProject, ...frozen };
+    }
     const operation = {
       kind: input.op,
-      sourceProjectId: input.imageId,
-      prompt: structuredClone(
-        Object.fromEntries(
-          ['metadata', 'tags', 'prompt_structure', 'params', 'keptParameters']
-            .filter((key) => promptProject[key] !== undefined)
-            .map((key) => [key, promptProject[key]]),
-        ),
-      ),
+      sourceProjectId: image.id,
+      ...(variations
+        ? { ...VARIATION_SETTINGS, ...(frozen ? { prompt: frozen } : {}) }
+        : {
+            prompt: structuredClone(
+              Object.fromEntries(
+                ['metadata', 'tags', 'prompt_structure', 'params', 'keptParameters']
+                  .filter((key) => promptProject[key] !== undefined)
+                  .map((key) => [key, promptProject[key]]),
+              ),
+            ),
+          }),
       ...(input.op === 'inpaint'
         ? {
             rect: input.rect,
@@ -956,18 +1059,20 @@ export function generationCommands({
       operation.steps = prepared.steps;
       operation.prompt.params.steps = prepared.steps;
     }
-    if (input.op === 'inpaint')
+    if (input.op === 'inpaint' || variations)
       operation.generated = {
         width: prepared.width,
         height: prepared.height,
         model: prepared.request.model,
       };
-    checkOperationRelay(prepared.request, prepared.pendingEncodes);
+    checkOperationRelay(prepared.request, prepared.pendingEncodes, input.op);
     const price = await currentPrice(() =>
       settings().connection === 'relay'
-        ? { anlas: 0, perImage: 0, free: false, count: 1, relay: true }
-        : estimateImageOperation(prepared.request, subscription, prepared.pendingEncodes),
+        ? { anlas: 0, perImage: 0, free: false, count, relay: true }
+        : estimateImageOperation(prepared.request, subscription, prepared.pendingEncodes, count),
     );
+    if (variations && price.parts?.base === 0)
+      price.perImage = estimateGeneration(prepared.request, null).perImage;
     return { current, parent, image, operation, prepared, price, promptProject };
   }
   async function startOperation(input, kind, caller) {
@@ -986,7 +1091,11 @@ export function generationCommands({
       op: kind,
     });
     const s = settings();
-    if (s.connection === 'relay' && s.limitEnabled && s.spentImagesToday + 1 > s.dailyImageLimit)
+    if (
+      s.connection === 'relay' &&
+      s.limitEnabled &&
+      s.spentImagesToday + price.count > s.dailyImageLimit
+    )
       throw new Error('已达到每日张数上限');
     if (s.connection !== 'relay' && secretReadable(s) && balance() < price.anlas)
       throw new Error('Anlas 不足');
@@ -1002,10 +1111,20 @@ export function generationCommands({
       tabId: current.id,
       workId: parent.workId,
       parentId: parent.id,
-      // 快照是源图那一版的，和图片文件里的元数据一致；局部重绘用的草稿记在 operation.prompt
+      // Keep the source project for pending original saves; the submitted draft is in operation.prompt.
       project: parent.project,
       request: prepared.request,
-      count: 1,
+      count: price.count,
+      ...(kind === 'variations'
+        ? {
+            variationSeeds: [
+              Number(
+                parent.images.find((i) => i.projectId === input.imageId)?.seed ??
+                  image.metadata.seed,
+              ),
+            ],
+          }
+        : {}),
       fixedSeed: kind === 'upscale' || kind === 'director',
       ...agentPolicy(caller, price),
       ...(kind === 'inpaint'
@@ -1016,7 +1135,7 @@ export function generationCommands({
       operation: kind,
       operationDetails: operation,
       operationPath: image.image_path,
-      originalPending: !!versions.list(parent.workId)[0]?.project.autoSaveOriginal,
+      ...pendingOriginal(parent.workId),
       parentNumber: parent.number,
       name: current.displayName,
       estimate: price.anlas,
@@ -1123,6 +1242,7 @@ export function generationCommands({
         throw new CommandError('invalid_input', '重绘强度无效');
       inpaintStates.set(current.id, {
         ...input,
+        imageId: image.id,
         strength: input.strength ?? 1,
         fullSize: input.fullSize ?? false,
         updatedAt: new Date().toISOString(),
@@ -1139,7 +1259,7 @@ export function generationCommands({
       return {
         active: true,
         tabId: current.id,
-        imageId: state.imageId,
+        imageId: image.id,
         versionId: parent.id,
         versionNumber: parent.number,
         rect: state.rect ?? null,
@@ -1209,7 +1329,7 @@ export function generationCommands({
         throw new Error('Anlas 不足');
       const operation = {
         kind: 'outpaint',
-        sourceProjectId: input.imageId,
+        sourceProjectId: image.id,
         edges: input.edges,
         mode: input.mode,
         fullSize: input.fullSize ?? false,
@@ -1246,7 +1366,7 @@ export function generationCommands({
         operationPath: image.image_path,
         blockCount: steps.length,
         blockIndex: 0,
-        originalPending: !!versions.list(parent.workId)[0]?.project.autoSaveOriginal,
+        ...pendingOriginal(parent.workId),
         parentNumber: parent.number,
         name: current.displayName,
         estimate: price.anlas,
@@ -1318,7 +1438,7 @@ export function generationCommands({
           anlas: 0,
           perImage: 0,
           free: false,
-          count: 1,
+          count: input.op === 'variations' ? (input.count ?? 3) : 1,
           width: 0,
           height: 0,
           unavailable: error.message,
@@ -1328,6 +1448,7 @@ export function generationCommands({
     },
     'generate.upscale': (input, caller) => startOperation(input, 'upscale', caller),
     'generate.enhance': (input, caller) => startOperation(input, 'enhance', caller),
+    'generate.variations': (input, caller) => startOperation(input, 'variations', caller),
     'trash.detached': async () => {
       const detached = versions.detachedImages();
       if (!detached.length) return { items: [] };
@@ -1447,6 +1568,7 @@ export function generationCommands({
         baseUrl,
         key: input.key,
         models: result?.models ?? null,
+        aliases: result?.aliases,
         slot: input.slot,
       });
       latestRelayRequests.delete(slot);
@@ -1473,7 +1595,7 @@ export function generationCommands({
       const baseUrl = settings().relay.baseUrl;
       try {
         const { key, result } = await testRelay({ baseUrl, slot });
-        if (result?.models) preferences.saveRelayModels(slot, baseUrl, key, result.models);
+        if (result) preferences.saveRelayModels(slot, baseUrl, key, result);
       } catch {
         /* Keep the saved model list when the relay is unavailable. */
       }
@@ -1495,8 +1617,8 @@ export function generationCommands({
           baseUrl === settings().relay.baseUrl &&
           (input.key === undefined || input.key.trim() === preferences.relayKey())
         )
-          preferences.saveRelayModels(slot, baseUrl, key, result?.models ?? null);
-        return { ok: true, ...(result || { models: null, other: [] }) };
+          preferences.saveRelayModels(slot, baseUrl, key, result);
+        return { ok: true, models: result?.models ?? null, other: result?.other ?? [] };
       } catch (error) {
         return { ok: false, error: error.message };
       }
@@ -1608,7 +1730,7 @@ export function generationCommands({
         tabId: current.id,
         workId: parent.workId,
         parentId: parent.id,
-        originalPending: !!versions.list(parent.workId)[0]?.project.autoSaveOriginal,
+        ...pendingOriginal(parent.workId),
         project: { ...current.project, nsfw: services.database.nsfw.state(current.project) },
         operation: current.project.references?.base ? 'img2img' : undefined,
         name: current.displayName,
@@ -1616,20 +1738,16 @@ export function generationCommands({
         summary: diffSummary(versionDiff(parent.project, current.project)),
         estimate: price.anlas,
         estimateFixed: price.parts?.encode || 0,
-        source: caller.source === 'agent' ? 'agent' : 'user',
-        pending:
-          caller.source === 'agent' &&
-          (s.agentMode !== 'direct' ||
-            (s.limitEnabled && (s.spentToday || 0) + price.anlas > s.dailyLimit)),
+        ...agentPolicy(caller, price, s),
       });
     },
     'generate.status': (input) => status(input.id, input.limit),
-    'generate.pause': () => {
-      queue.pause();
+    'generate.pause': (_, caller) => {
+      queue.pause(caller.source);
       return status();
     },
-    'generate.resume': () => {
-      queue.resume();
+    'generate.resume': (_, caller) => {
+      queue.resume(caller.source);
       return status();
     },
     'generate.set-count': ({ id, count }) => {
@@ -1657,12 +1775,12 @@ export function generationCommands({
       queue.confirm(input.ids);
       return status();
     },
-    'generate.cancel': (input) => {
-      const undo = queue.cancel(input.ids);
+    'generate.cancel': (input, caller) => {
+      const undo = queue.cancel(input.ids, caller.source);
       return { ...status(), undo };
     },
-    'generate.stop': (input) => {
-      queue.stop(input.id);
+    'generate.stop': (input, caller) => {
+      queue.stop(input.id, caller.source);
       return status();
     },
     'generate.retry': (input) => {
@@ -1732,19 +1850,11 @@ export function generationCommands({
       const current = tab(input.tabId);
       revision(input.expectedRevision, current.revision || 0);
       unlocked(input);
-      const norm = (n) => {
-        if (!Number.isFinite(n) || n <= 0) throw new Error('尺寸无效');
-        return Math.min(2048, Math.max(64, Math.round(n / 64) * 64));
-      };
       const session = store.draft(current.id),
         next = session.tabs.find((t) => t.id === current.id);
-      if (input.width * input.height > 1536 * 2048) throw new Error('面积最大 1536×2048');
-      if (norm(input.width) * norm(input.height) > 1536 * 2048)
-        throw new Error('面积最大 1536×2048');
       next.project.metadata = {
         ...next.project.metadata,
-        width: norm(input.width),
-        height: norm(input.height),
+        ...normalizePromptSize(input.width, input.height),
       };
       next.revision = (next.revision || 0) + 1;
       await store.save(session);
@@ -1812,10 +1922,17 @@ export function generationCommands({
   else void refreshIfStale(0);
   return {
     handlers,
+    originalSaved,
     initialize: ensure,
     ready: async () => {
       await previews.cleanupTemporary();
       const initial = await storage.load();
+      // SQLite may have committed the root just before the queue file was replaced.
+      for (const job of initial) {
+        if (!job.originalPending || !activeJob(job)) continue;
+        const original = versions.list(job.workId)[0]?.project;
+        if (original?.savedFromId) bindJobOriginal(job, original.savedFromId, original);
+      }
       queue.restore(initial);
       await settlePruned();
     },

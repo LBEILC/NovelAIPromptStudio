@@ -51,15 +51,39 @@ function parsePngText(buffer) {
   return text;
 }
 
-function readAlphaLsbByte(data, width, height, byteIndex) {
+function readAlphaLsbByte(data, width, height, byteIndex, stride = 1) {
   let value = 0;
   for (let bit = 0; bit < 8; bit += 1) {
     const streamIndex = byteIndex * 8 + bit;
     const x = Math.floor(streamIndex / height);
     const y = streamIndex % height;
-    value = (value << 1) | (data[y * width + x] & 1);
+    value = (value << 1) | (data[(y * width + x) * stride] & 1);
   }
   return value;
+}
+
+// A composite can retain its source's stealth header outside the mask. Invalidate
+// its first bit so stealth-first readers cannot recover an obsolete prompt.
+export function clearStealthHeader(rgba, { width, height }) {
+  if (width * height < STEALTH_HEADER_BYTES * 8) return;
+  const alpha = rgba.subarray(3);
+  const header = Buffer.alloc(STEALTH_MAGIC_LENGTH);
+  for (let i = 0; i < header.length; i++) header[i] = readAlphaLsbByte(alpha, width, height, i, 4);
+  const magic = header.toString('latin1');
+  if (magic === 'stealth_pngcomp' || magic === 'stealth_pnginfo') rgba[3] ^= 1;
+}
+
+export function appendPngText(pixels, text) {
+  const chunks = Object.entries(text).map(([key, value]) => {
+    const content = Buffer.from(`${key}\0\0\0\0\0${value}`, 'utf8');
+    const body = Buffer.concat([Buffer.from('iTXt'), content]);
+    const length = Buffer.alloc(4),
+      checksum = Buffer.alloc(4);
+    length.writeUInt32BE(content.length);
+    checksum.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([length, body, checksum]);
+  });
+  return Buffer.concat([pixels.subarray(0, -12), ...chunks, pixels.subarray(-12)]);
 }
 
 async function parseStealthText(image) {

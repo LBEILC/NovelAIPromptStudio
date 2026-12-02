@@ -143,6 +143,13 @@ export function inpaintDrawn(tabId: string, imageId: string) {
   const s = saved.get(keyOf(tabId, imageId));
   return !!s?.rect && scan(s.mask, s.rect).any;
 }
+/** 从磁盘或剪贴板打开的原图第一次重绘时会自动存入图片库、换成图片库里的 ID（2.35）：框和涂抹跟着换过去，"再次重绘"还能直接用 */
+export function moveInpaint(tabId: string, from: string, to: string) {
+  const s = saved.get(keyOf(tabId, from));
+  if (!s || from === to) return;
+  saved.delete(keyOf(tabId, from));
+  if (!saved.has(keyOf(tabId, to))) saved.set(keyOf(tabId, to), s);
+}
 /** 重绘结果那一版上的"再来一次"：框和涂抹还在就直接重绘，返回 false 时由调用方打开编辑层 */
 export async function rerunInpaint(tabId: string, imageId: string) {
   const s = saved.get(keyOf(tabId, imageId));
@@ -167,6 +174,8 @@ export interface InpaintProps {
   path: string;
   /** 源图的记录：决定要不要模糊（2.37） */
   image?: BlurImage;
+  /** 右侧提示词是空的（常见于没有元数据的图片）：只提醒，不拦着 */
+  emptyPrompt?: boolean;
   onClose: () => void;
 }
 export function Inpaint(p: InpaintProps) {
@@ -612,6 +621,7 @@ function Editor(
   const warn = [
     info.edge && '涂抹触及框的边缘，贴回时可能出现接缝',
     info.outside && '框外的涂抹不会重绘',
+    p.emptyPrompt && '提示词为空，建议在右侧写上要画的内容',
     big && !fullSize && '框超出免费尺寸，将缩小后重绘，细节会有损失',
     est?.ignored?.length && `局部重绘不使用${est.ignored.map((x) => IGNORED[x] || x).join('、')}`,
   ].filter(Boolean) as string[];

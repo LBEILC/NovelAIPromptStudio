@@ -3,7 +3,7 @@ import { PRECISE_TYPES, MODEL_ORDER, validParameterNumber } from '../../src/shar
 import { validSettingsPatch } from './parameterValidation.js';
 /** @typedef {import('../../src/shared/commands').CommandName} CommandName */
 /** @typedef {import('../../src/shared/commands').CommandErrorCode} CommandErrorCode */
-/** @typedef {{ fields: Record<string, string>, required?: string[], uiOnly?: boolean, mutation?: boolean, example?:object }} Definition */
+/** @typedef {{ fields: Record<string, string>, required?: string[], uiOnly?: boolean, agentGate?: 'queueControl', mutation?: boolean, example?:object }} Definition */
 const revision = { expectedRevision: 'integer' };
 const tab = { ...revision, tabId: 'string' };
 const scope = { ...tab, scope: 'string' };
@@ -141,9 +141,15 @@ export const commandRegistry = {
     fields: { id: 'string', labels: 'labels', examples: 'stringList', cover: 'nullableId' },
     required: ['id'],
     mutation: true,
-    uiOnly: true,
   },
   'material.vibes': { fields: {}, uiOnly: true },
+  'material.trash.list': { fields: {} },
+  'material.restore': { fields: { ids: 'stringList' }, required: ['ids'], mutation: true },
+  'material.trash.delete-permanently': {
+    fields: { ids: 'stringList' },
+    mutation: true,
+    uiOnly: true,
+  },
   'material.list': { fields: {}, example: {} },
   'material.save': {
     fields: { ...scope, block: 'integer', whole: 'boolean', name: 'string' },
@@ -161,7 +167,6 @@ export const commandRegistry = {
     fields: { id: 'string', name: 'string' },
     required: ['id', 'name'],
     mutation: true,
-    uiOnly: true,
   },
   'material.update': {
     fields: {
@@ -175,7 +180,7 @@ export const commandRegistry = {
     mutation: true,
     uiOnly: true,
   },
-  'material.delete': { fields: { id: 'string' }, required: ['id'], mutation: true, uiOnly: true },
+  'material.delete': { fields: { id: 'string' }, required: ['id'], mutation: true },
 
   'workbench.new': {
     fields: { name: 'string', width: 'number', height: 'number', params: 'generationPatch' },
@@ -267,9 +272,8 @@ export const commandRegistry = {
     fields: { id: 'string', name: 'string' },
     required: ['id', 'name'],
     mutation: true,
-    uiOnly: true,
   },
-  'vibe.delete': { fields: { id: 'string' }, required: ['id'], mutation: true, uiOnly: true },
+  'vibe.delete': { fields: { id: 'string' }, required: ['id'], mutation: true },
   'vibe.library': { fields: {} },
   'image.grid': {
     fields: { ...tab, imageId: 'string', step: 'integer' },
@@ -349,7 +353,8 @@ export const commandRegistry = {
   'generate.estimate-op': {
     fields: {
       ...tab,
-      op: 'upscale|enhance',
+      op: 'upscale|enhance|variations',
+      count: 'integer',
       imageId: 'string',
       magnitude: 'integer',
       scale: 'enhanceScale',
@@ -371,6 +376,11 @@ export const commandRegistry = {
       steps: 'integer',
     },
     required: ['tabId', 'imageId', 'magnitude', 'scale'],
+    mutation: true,
+  },
+  'generate.variations': {
+    fields: { ...tab, imageId: 'string', count: 'integer' },
+    required: ['tabId', 'imageId', 'count'],
     mutation: true,
   },
   'generate.estimate': {
@@ -400,8 +410,8 @@ export const commandRegistry = {
     required: ['trashAutoCleanup'],
     uiOnly: true,
   },
-  'generate.pause': { fields: {}, uiOnly: true },
-  'generate.resume': { fields: {}, uiOnly: true },
+  'generate.pause': { fields: {}, agentGate: 'queueControl' },
+  'generate.resume': { fields: {}, agentGate: 'queueControl' },
   'generate.set-count': {
     fields: { id: 'string', count: 'integer' },
     required: ['id', 'count'],
@@ -416,8 +426,8 @@ export const commandRegistry = {
   'generate.move': { fields: { id: 'string', before: 'string' }, required: ['id'], uiOnly: true },
   'generate.restore': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
   'generate.confirm': { fields: { ids: 'strings' }, required: ['ids'], uiOnly: true },
-  'generate.cancel': { fields: { ids: 'strings' }, required: ['ids'], uiOnly: true },
-  'generate.stop': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
+  'generate.cancel': { fields: { ids: 'strings' }, required: ['ids'], agentGate: 'queueControl' },
+  'generate.stop': { fields: { id: 'string' }, required: ['id'], agentGate: 'queueControl' },
   'generate.retry': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
   'account.get': { fields: {}, uiOnly: true },
   'account.save': { fields: { token: 'string' }, required: ['token'], uiOnly: true },
@@ -452,6 +462,7 @@ export const commandRegistry = {
       blankModel: ['last', ...MODEL_ORDER].join('|'),
       continuous: 'boolean',
       agentMode: 'confirm|direct',
+      agentQueueControl: 'boolean',
       limitEnabled: 'boolean',
       dailyLimit: 'integer',
       dailyImageLimit: 'integer',
@@ -556,16 +567,16 @@ export const commandRegistry = {
   },
   'collection.create': {
     fields: { collection: 'collectionInput' },
+    mutation: true,
     required: ['collection'],
-    uiOnly: true,
   },
   'collection.update': {
     fields: { id: 'string', patch: 'collectionPatch' },
+    mutation: true,
     required: ['id', 'patch'],
-    uiOnly: true,
   },
   'collection.delete': { fields: { id: 'string' }, required: ['id'], uiOnly: true },
-  'library.restore': { fields: { ids: 'strings' }, required: ['ids'], uiOnly: true },
+  'library.restore': { fields: { ids: 'strings' }, mutation: true, required: ['ids'] },
   'trash.delete-permanently': { fields: { ids: 'stringList' }, required: [], uiOnly: true },
   'trash.summary': { fields: {}, required: [], uiOnly: true },
   'trash.detached': { fields: {}, required: [], uiOnly: true },
@@ -685,6 +696,13 @@ export const commandRegistry = {
     fields: { ...scope, text: 'text' },
     required: [...scoped, 'text'],
     mutation: true,
+  },
+  // 工作台拖图「填入提示词」（doc/design.md 2.14）
+  'prompt.import': {
+    fields: { ...tab, path: 'string', parts: 'strings', dropReferences: 'boolean' },
+    required: ['tabId', 'path', 'parts'],
+    mutation: true,
+    uiOnly: true,
   },
   'block.set-text': {
     uiOnly: false,
@@ -954,7 +972,9 @@ function valid(value, type) {
     const fields =
       type === 'paragraphRequest'
         ? { id: 'string', text: 'text', direction: 'translate|rewrite' }
-        : { name: 'text', kind: 'manual|smart', filters: 'filters' };
+        : type === 'collectionPatch'
+          ? { name: 'text', filters: 'filters' }
+          : { name: 'text', kind: 'manual|smart', filters: 'filters' };
     const required =
       type === 'paragraphRequest'
         ? ['id', 'text', 'direction']
@@ -1128,6 +1148,10 @@ export function validateCommand(name, input, source) {
       'branch.restore',
       'work.restore-original',
       'work.restore-detached',
+      'material.delete',
+      'vibe.delete',
+      'material.restore',
+      'library.restore',
       'material.pool.delete',
       'material.pool.entry.delete',
     ].includes(name) &&
@@ -1167,6 +1191,12 @@ export function validateCommand(name, input, source) {
     (name === 'generate.status' &&
       input.limit !== undefined &&
       (Number(input.limit) < 1 || Number(input.limit) > 100)) ||
+    (['generate.estimate-op', 'generate.variations'].includes(name) &&
+      input.count !== undefined &&
+      (Number(input.count) < 1 || Number(input.count) > 100)) ||
+    (name === 'generate.estimate-op' &&
+      input.op === 'variations' &&
+      [input.steps, input.scale, input.magnitude].some((value) => value !== undefined)) ||
     (['generate.estimate-op', 'generate.enhance'].includes(name) &&
       input.steps !== undefined &&
       !validParameterNumber('steps', input.steps)) ||

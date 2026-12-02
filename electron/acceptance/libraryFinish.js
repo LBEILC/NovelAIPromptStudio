@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { selectGalleryGrouping } from './galleryView.js';
 export async function collectionContext(h, id, action) {
   await h.evaluate(
@@ -231,9 +232,28 @@ export async function libraryFinishChecks({
     undefined,
     'once',
   );
+  const synthetic = models.map((_, index) => '012a-model-' + index);
+  database.trashProjects(synthetic);
+  await refresh();
+  await click('回收站', scope);
+  await wait(
+    `[...document.querySelectorAll('.libp button')].some(b=>b.textContent.trim()==='清空回收站' && !b.disabled && b.getAttribute('aria-disabled')!=='true')`,
+  );
+  await e(
+    `(()=>{const b=[...document.querySelectorAll('.libp button')].find(b=>b.textContent.trim()==='清空回收站');b.click();b.click()})()`,
+  );
+  await wait('!!document.querySelector("[role=dialog]:not(.leaving *)")');
+  await click('清空回收站', 'document.querySelector("[role=dialog]:not(.leaving *)")');
+  await wait("document.querySelector('.toasts').textContent.includes('已清空回收站')");
+  await check(
+    '连续点击清空后一次确认即可完成，共享图片仍可读取',
+    () =>
+      synthetic.every((id) => !database.loadProject(id)) &&
+      !!database.loadProject(base.id) &&
+      fs.existsSync(base.image_path) &&
+      fs.existsSync(base.thumbnail_path),
+  );
   database.updateProjects(trash, { deleted: true });
-  // Remove only synthetic database records; their pixel files are shared with base.
-  for (const [index] of models.entries()) database.deleteProject('012a-model-' + index);
   for (const collection of database
     .listCollections()
     .filter((c) => [legacy.id, empty.id].includes(c.id) || c.name === '012a合并模型'))

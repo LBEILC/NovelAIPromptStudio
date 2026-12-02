@@ -23,6 +23,7 @@ const OP: Record<string, string> = {
   inpaint: '局部重绘',
   outpaint: '扩图',
   director: '导演工具',
+  variations: '变体',
 };
 const modelName = (id: string) => {
   const base = id.replace(/-inpainting$/, '');

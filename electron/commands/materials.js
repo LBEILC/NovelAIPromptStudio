@@ -140,7 +140,16 @@ function applyPromptSet(doc, set) {
   return fresh;
 }
 
-export function materialCommands({ services, tab, full, edit, locate, revision, renamePool }) {
+export function materialCommands({
+  services,
+  tab,
+  full,
+  edit,
+  locate,
+  revision,
+  renamePool,
+  emit,
+}) {
   const db = services.database.materials;
   const requests = new Map();
   const read = (id) => {
@@ -286,6 +295,7 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
         for (const vibe of extractEmbeddedVibes(raw.parsed || raw, p.metadata.model)) {
           const id = fingerprintVibe(vibe.encoding);
           if (!byEncoding.has(id)) {
+            if (services.database.vibeLibrary.isTrashed(id)) continue;
             const item = {
               id,
               name: `Vibe ${++number}`,
@@ -391,8 +401,24 @@ export function materialCommands({ services, tab, full, edit, locate, revision, 
       if (asNew) delete next.cover;
       return { item: db.update(id, next, asNew) };
     },
-    'material.delete': ({ id }) => {
-      db.remove(read(id).id);
+    'material.trash.list': () => ({
+      items: [...db.trashList(), ...services.database.vibeLibrary.trashList()].sort((a, b) =>
+        b.deletedAt.localeCompare(a.deletedAt),
+      ),
+    }),
+    'material.restore': ({ ids }) => {
+      const items = services.database.restoreMaterials(ids);
+      if (!items.length) throw new CommandError('not_found', '回收站中找不到素材');
+      if (items.some((item) => item.kind === 'pool')) emit?.({ poolsChanged: true });
+      return { items };
+    },
+    'material.trash.delete-permanently': ({ ids }) => ({
+      deleted: services.database.purgeMaterials(ids),
+    }),
+    'material.delete': ({ id }, { source }) => {
+      const item = read(id);
+      db.trash(id, source === 'agent' ? 'agent' : 'ui');
+      if (item.kind === 'pool') emit?.({ poolsChanged: true });
       return {};
     },
     'material.insert': async (input) => {

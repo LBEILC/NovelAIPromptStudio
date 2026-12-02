@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { MODEL_CAPS } from '../src/shared/params.ts';
 import { createPromptStructure } from '../src/lib/promptStructure.js';
-import { hydrateParameters, gridCell, gridCenter } from './params.js';
+import { hydrateParameters, normalizeSettings } from './params.js';
 import { buildProjectRequest } from './parameterRequest.js';
 import { createVibeLibrary, preciseImage } from './vibeLibrary.js';
 import { estimateGeneration, createNovelAIClient } from './generation.js';
@@ -226,10 +226,7 @@ describe('parameter metadata and request contracts', () => {
         ),
       ).toBe(true);
     });
-  it('rounds coordinates, preserves unknown extraction and restores precise arrays', () => {
-    expect(gridCell({ x: 0, y: 1 })).toBe('A5');
-    expect(gridCell({ x: 0.31, y: 0.68 })).toBe('B4');
-    expect(gridCenter('E1')).toEqual({ x: 0.9, y: 0.1 });
+  it('preserves unknown extraction and restores precise arrays', () => {
     const p = fixture(undefined, {
       reference_image_multiple: ['encoding'],
       director_reference_images: ['image'],
@@ -251,11 +248,72 @@ describe('parameter metadata and request contracts', () => {
       { rescale: -1 },
       { noise: 'native' },
       { positions: { a: 'F9' } },
+      { positions: { a: { x: 1.2, y: 0 } } },
+      { positions: { a: { x: 0.5 } } },
+      { positions: { a: { x: 0.5, y: 0.5, z: 1 } } },
       { apiKey: 'x' },
       { model: '__proto__' },
     ])
       expect(validSettingsPatch(patch)).toBe(false);
     expect(validSettingsPatch({ positions: { character: 'B3' }, scale: 0 })).toBe(true);
+    expect(validSettingsPatch({ positions: { a: { x: 0.237, y: 0.684 } } })).toBe(true);
+  });
+  it('normalizes legacy cells alongside free points and drops invalid positions', () => {
+    expect(
+      normalizeSettings({ positions: { a: 'B4', b: { x: 0.2371, y: 0.6842 }, c: 'F9' } }).positions,
+    ).toEqual({ a: { x: 0.3, y: 0.7 }, b: { x: 0.2371, y: 0.6842 } });
+  });
+  it('imports precise centers, falls back to character centers and skips invalid entries', () => {
+    const center = { x: 0.2371, y: 0.6842 };
+    const p = fixture('nai-diffusion-5-full', {
+      v4_prompt: { caption: { char_captions: [{ char_caption: 'actor', centers: [center] }] } },
+    });
+    const recovered = hydrateParameters({
+      ...p,
+      params: undefined,
+      prompt_structure: {
+        ...p.prompt_structure,
+        characters: [
+          { id: 'a', center: { x: 0, y: 0 } },
+          { id: 'b', center: { x: 1, y: 0 } },
+          { id: 'c', center: { x: 0, y: -1 } },
+        ],
+      },
+    });
+    expect(recovered.params.positions).toEqual({ a: center, b: { x: 1, y: 0 } });
+  });
+  it('sends each model’s positions on both prompt sides without overwriting the draft', async () => {
+    const point = { x: 0.237, y: 0.684 };
+    const p = fixture('nai-diffusion-5-full', {
+      v4_prompt: {
+        use_coords: true,
+        caption: {
+          char_captions: [
+            { char_caption: 'first', centers: [point] },
+            { char_caption: 'second', centers: [{ x: 0.2, y: 1 }] },
+          ],
+        },
+      },
+    });
+    const originalPositions = structuredClone(p.params.positions);
+    for (const model of [
+      'nai-diffusion-5-full',
+      'nai-diffusion-4-5-full',
+      'nai-diffusion-5-full',
+    ]) {
+      p.params.model = model;
+      const { request } = await buildProjectRequest(p, blankLibrary);
+      const centers =
+        model === 'nai-diffusion-5-full'
+          ? [[point], [{ x: 0.2, y: 1 }]]
+          : [[{ x: 0.3, y: 0.7 }], [{ x: 0.3, y: 0.9 }]];
+      expect(request.parameters.v4_prompt.use_coords).toBe(true);
+      for (const key of ['v4_prompt', 'v4_negative_prompt'])
+        expect(request.parameters[key].caption.char_captions.map((c) => c.centers)).toEqual(
+          centers,
+        );
+      expect(p.params.positions).toEqual(originalPositions);
+    }
   });
   it('uses V4 encoding keys without mislabelling them as V4.5', () => {
     const d = createEmbeddedVibeDocument({
@@ -264,7 +322,7 @@ describe('parameter metadata and request contracts', () => {
     });
     expect(Object.keys(d.encodings)).toEqual(['v4full']);
   });
-  it('preserves coordinate flags and counts parameter/reference changes as new versions', async () => {
+  it('enables manual placement for a single character only on V5 and reads old cells', async () => {
     const p = fixture(undefined, {
       v4_prompt: {
         use_coords: true,
@@ -274,9 +332,23 @@ describe('parameter metadata and request contracts', () => {
         },
       },
     });
-    const { request } = await buildProjectRequest(p, blankLibrary);
-    expect(request.parameters.v4_prompt.use_coords).toBe(true);
-    expect(request.parameters.v4_prompt.caption.char_captions[0].centers[0].x).toBeCloseTo(0.3);
+    p.params.positions = { [p.prompt_structure.characters[0].id]: 'E1' };
+    for (const model of [
+      'nai-diffusion-4-5-full',
+      'nai-diffusion-4-full',
+      'nai-diffusion-5-full',
+    ]) {
+      p.params.model = model;
+      const { request } = await buildProjectRequest(p, blankLibrary);
+      expect(request.parameters.v4_prompt.use_coords).toBe(model === 'nai-diffusion-5-full');
+      expect(request.parameters.v4_prompt.caption.char_captions[0].centers).toEqual([
+        { x: 0.9, y: 0.1 },
+      ]);
+      expect(p.params.aiPositions).toBe(false);
+    }
+  });
+  it('counts parameter/reference changes as new versions', () => {
+    const p = fixture();
     const next = structuredClone(p);
     next.params.steps++;
     expect(versionSignature(next)).not.toBe(versionSignature(p));
@@ -474,7 +546,8 @@ describe('reference encoding and pricing', () => {
     ['nai-diffusion-5-full', 23, 26],
     ['nai-diffusion-4-5-full', 28, 20],
     ['nai-diffusion-5-full', 28, 30],
-    ['nai-diffusion-5-full-medium', 14, 17],
+    ['nai-diffusion-5-full-medium', 14, 15],
+    ['nai-diffusion-5-full-medium', 23, 15],
   ])
     it(`prices ${model}/${steps}`, () => {
       expect(

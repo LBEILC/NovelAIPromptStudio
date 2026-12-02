@@ -9,6 +9,7 @@ import {
   setPromptBlockType,
 } from './promptDocument';
 import type { ImageProject } from '../shared/types';
+import type { GenerationSettings, ModelId } from '../shared/params';
 const project = (prompt: string, negative = 'lowres') => {
   const metadata = {
     prompt_raw: prompt,
@@ -80,20 +81,20 @@ it('pairs a repeated tag by occurrence instead of merging it by name', () => {
     ),
   ).toBe('artist:kushima yu 1.1→1.3');
 });
+const params: GenerationSettings = {
+  model: 'nai-diffusion-4-5-full',
+  effort: 'High',
+  steps: 28,
+  scale: 5,
+  rescale: 0,
+  sampler: 'k_euler_ancestral',
+  noise: 'karras',
+  quality: 'Standard',
+  uc: 'Heavy',
+  aiPositions: true,
+  positions: {},
+};
 it('lists second-layer parameter and reference changes beside the size', () => {
-  const params = {
-    model: 'nai-diffusion-4-5-full',
-    effort: 'High',
-    steps: 28,
-    scale: 5,
-    rescale: 0,
-    sampler: 'k_euler_ancestral',
-    noise: 'karras',
-    quality: 'On',
-    uc: 'Heavy',
-    aiPositions: true,
-    positions: [],
-  } as unknown as NonNullable<ImageProject['params']>;
   const vibe = {
     id: 'v1',
     name: 'a',
@@ -123,6 +124,27 @@ it('lists second-layer parameter and reference changes beside the size', () => {
     references: { vibes: [{ ...vibe, strength: 0.8 }], precise: [] },
   } as ImageProject;
   expect(versionDiff(a, tuned).params).toEqual(['调整了参考图']);
+});
+it.each<[ModelId, ModelId, boolean]>([
+  ['nai-diffusion-4-5-full', 'nai-diffusion-4-5-full', false],
+  ['nai-diffusion-5-full', 'nai-diffusion-5-full', true],
+  ['nai-diffusion-5-full', 'nai-diffusion-4-5-full', true],
+])('compares sent centers from %s to %s', (from, to, moved) => {
+  const draft = addPromptCharacter(addPromptCharacter(project('rain'))) as ImageProject;
+  const id = draft.prompt_structure.characters[0].id;
+  const before = {
+    ...draft,
+    params: {
+      ...params,
+      model: from,
+      aiPositions: false,
+      positions: { [id]: { x: 0.237, y: 0.684 } },
+    },
+  };
+  const after = structuredClone(before);
+  after.params.model = to;
+  if (from === to) after.params.positions[id] = { x: 0.3, y: 0.7 };
+  expect(versionDiff(before, after).params.includes('调整了角色位置')).toBe(moved);
 });
 it('ignores block conversions, which do not change the prompt that is sent', () => {
   const a = project('rain, umbrella, bus stop\n\nsoft light, film grain');

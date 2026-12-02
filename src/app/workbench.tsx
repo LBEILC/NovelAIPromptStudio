@@ -1,5 +1,5 @@
 import { isMod } from '../kit/controls';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { invokeResult, invokeUI } from '../lib/commands';
 import { isTextEditingTarget } from '../lib/contextMenu.js';
 import { installFileDrop } from '../lib/fileDrop.js';
@@ -15,6 +15,9 @@ import {
 import type { CommandInput } from '../shared/commands';
 import type { DroppedFiles, ImportResult } from '../shared/ipc';
 import type { ImageProject, WorkbenchSource } from '../shared/types';
+import { useGeneration } from '../state/generation';
+import { dropOptions, type DropZone } from '../workbench/dropActions';
+import type { PromptImportRequest } from '../workbench/PromptImport';
 import { assessGalleryDrop } from './folderImport';
 import type { useLibraryLoading } from './library';
 import { studio } from './shared';
@@ -190,6 +193,72 @@ export function useWorkbenchActions({
     [acceptWorkbenchProject, showToast],
   );
 
+  // 已打开标签页时拖到右边一列：用于当前作品（doc/design.md 2.14「拖入图片」）
+  const relay = useGeneration().settings.connection === 'relay';
+  const [promptImport, setPromptImport] = useState<PromptImportRequest | null>(null);
+  const dropOnActiveTab = useCallback(
+    async (files: DroppedFiles, zone: Exclude<DropZone, 'new'>) => {
+      const tab = activeTab;
+      if (!tab) return;
+      if (!assessWorkbenchDroppedFiles(files).valid) {
+        showToast('工作台只支持 PNG、JPG 或 WEBP 图片', 'warning');
+        return;
+      }
+      const list = Array.from(files || []);
+      const paths = studio.pathsForFiles(files);
+      const option = dropOptions(tab.project, relay, paths.length).find((o) => o.zone === zone);
+      if (option?.off) {
+        showToast(option.off, 'warning');
+        return;
+      }
+      const tabId = tab.id;
+      const showRefs = () =>
+        window.dispatchEvent(new CustomEvent('workbench-show-pane', { detail: 'refs' }));
+      try {
+        await workbenchConnection?.flush();
+        if (zone === 'prompt') {
+          const read = await invokeUI('image.read', { path: paths[0] });
+          const m = read.project?.metadata;
+          if (!m?.prompt_raw && !m?.negative_prompt) {
+            showToast('这张图片没有提示词信息，截图或转存过的图片通常不含这些信息', 'warning');
+            return;
+          }
+          setPromptImport({
+            tabId,
+            path: paths[0],
+            fileName: list[0]?.name || read.project.name,
+            project: read.project,
+            current: tab.project,
+          });
+          return;
+        }
+        if (zone === 'base') {
+          await invokeUI('reference.set-base', { tabId, path: paths[0] });
+          showRefs();
+          showToast('已设为底图');
+          return;
+        }
+        const notes: string[] = [];
+        for (const path of paths) {
+          if (zone === 'vibe') await invokeUI('reference.add-vibe', { tabId, path });
+          else
+            notes.push(...((await invokeUI('reference.add-precise', { tabId, path })).notes || []));
+        }
+        showRefs();
+        const what = zone === 'vibe' ? 'Vibe' : '精确参考';
+        showToast(
+          [
+            paths.length > 1 ? `已添加 ${paths.length} 个${what}` : `已添加为${what}`,
+            ...notes,
+          ].join('；'),
+        );
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : String(error), 'error');
+      }
+    },
+    [activeTab, relay, showToast, workbenchConnection],
+  );
+
   const acceptLibraryImportResult = useCallback(
     async (result: ImportResult) => {
       if (!result?.ok && result?.error) showToast(result.error, 'error');
@@ -322,11 +391,18 @@ export function useWorkbenchActions({
     return installFileDrop(appShellRef.current, {
       assess: page === 'workbench' ? assessWorkbenchDroppedFiles : assessGalleryDrop,
       onChange: setDragState,
-      onDrop: (files: DroppedFiles) => dropHandlerRef.current?.(files),
+      onDrop: (files: DroppedFiles, zone: string) => dropHandlerRef.current?.(files, zone),
     });
   }, [page]);
 
-  dropHandlerRef.current = page === 'workbench' ? openDroppedWorkbenchImages : importImages;
+  dropHandlerRef.current =
+    page === 'workbench'
+      ? (files: DroppedFiles, zone?: string) =>
+          // 空工作台照旧直接打开；落在左边大块或空隙也是新建作品
+          activeTab && zone && zone !== 'new'
+            ? void dropOnActiveTab(files, zone as Exclude<DropZone, 'new'>)
+            : void openDroppedWorkbenchImages(files)
+      : (files: DroppedFiles) => void importImages(files);
 
   const reopen = useCallback(
     async (undoId?: string) => {
@@ -462,5 +538,7 @@ export function useWorkbenchActions({
     importImages,
     cancelArchiveImport,
     commitArchiveImport,
+    promptImport,
+    closePromptImport: () => setPromptImport(null),
   };
 }

@@ -4,8 +4,8 @@ import { createTrashMaintenance } from '../trashMaintenance.js';
 import { blurCommands } from './blur.js';
 import { countImportDays } from '../../src/lib/dateRange.js';
 import crypto from 'node:crypto';
-import { parameterCommands } from './params.js';
-import { hydrateParameters } from '../params.js';
+import { parameterCommands, applyParameterPatch } from './params.js';
+import { hydrateParameters, normalizePromptSize } from '../params.js';
 import { materialCommands } from './materials.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { commandRegistry, validateCommand, CommandError } from './registry.js';
@@ -241,6 +241,10 @@ export async function createCommands(services) {
     const nextProject = /** @type {Project} */ (
       syncProjectPromptMetadata('scopes' in changed ? promptDocumentProject(changed) : changed)
     );
+    return saveEdit(current, nextProject);
+  }
+  /** @param {Tab} current @param {Project} nextProject @param {string} [undoId] */
+  async function saveEdit(current, nextProject, undoId) {
     const next = {
       ...current,
       project: nextProject,
@@ -250,9 +254,8 @@ export async function createCommands(services) {
     const session = store.snapshot();
     await store.save({ ...session, tabs: session.tabs.map((t) => (t.id === next.id ? next : t)) });
     services.remember?.(next);
-    let undoId;
-    if (source() === 'agent' && current.project) {
-      undoId = crypto.randomUUID();
+    if ((undoId || source() === 'agent') && current.project) {
+      undoId ??= crypto.randomUUID();
       undo.set(undoId, { tabId: next.id, before: current.project, revision: next.revision });
       if (undo.size > 100) undo.delete(undo.keys().next().value || '');
     }
@@ -270,6 +273,12 @@ export async function createCommands(services) {
       throw new CommandError('not_found', 'Tag 不存在');
     return { si, section };
   };
+  /** @param {Document} doc @param {string} scope @param {string} text */
+  function replacePromptText(doc, scope, text) {
+    const { si, section } = locate(doc, { scope });
+    doc.scopes[si] = { ...section, ...parsePromptSection(text) };
+    return doc;
+  }
   /** @param {string} id */
   const collection = (id) => {
     const item = services.database
@@ -398,18 +407,92 @@ export async function createCommands(services) {
       unlocked(input);
       if (!value.project) throw new CommandError('not_found', '图片源已不可用');
       await generation.initialize?.(value);
-      return saveWorkbenchImage({ services, store, emit }, value);
+      return saveWorkbenchImage(
+        { services, store, emit, originalSaved: generation.originalSaved },
+        value,
+      );
     },
     'work.save': async (input) => {
       await handlers['workbench.save-to-library']?.(input, { source: source() });
       return full(tab(input.tabId));
     },
-    'prompt.set': (input) =>
-      edit(input, (doc) => {
-        const { si, section } = locate(doc, input);
-        doc.scopes[si] = { ...section, ...parsePromptSection(input.text) };
-        return doc;
-      }),
+    'prompt.set': (input) => edit(input, (doc) => replacePromptText(doc, input.scope, input.text)),
+    'prompt.import': async (input) => {
+      const parts = new Set(input.parts);
+      if (
+        !parts.size ||
+        input.parts.some(
+          (part) => !['prompt', 'undesired', 'characters', 'params', 'size'].includes(part),
+        )
+      )
+        throw new CommandError('invalid_input', '请选择有效的填入内容');
+      const current = tab(input.tabId);
+      revision(input.expectedRevision, current.revision || 0);
+      unlocked({ tabId: input.tabId });
+      if (!current.project) throw new CommandError('not_found', '此标签页没有可读取的提示词');
+      const image = await services.readImage(input.path);
+      const metadata = image.metadata;
+      if (!metadata?.prompt_raw?.trim() && !metadata?.negative_prompt?.trim())
+        throw new CommandError('invalid_input', '这张图片没有提示词信息');
+      let project = structuredClone(current.project);
+      if (parts.has('prompt') || parts.has('undesired')) {
+        const doc = full(current).document;
+        if (parts.has('prompt')) replacePromptText(doc, 'base:prompt', metadata.prompt_raw || '');
+        if (parts.has('undesired'))
+          replacePromptText(doc, 'base:undesired', metadata.negative_prompt || '');
+        const { tags, prompt_structure } = promptDocumentProject(doc);
+        project = syncProjectPromptMetadata({ ...project, tags, prompt_structure });
+      }
+      const notes = [];
+      if (parts.has('characters') || parts.has('params')) {
+        const source = hydrateParameters(image);
+        project = hydrateParameters(project);
+        if (parts.has('characters')) {
+          const positions = {};
+          const structure = project.prompt_structure;
+          // 旧角色的块注释也以角色 id 为键。
+          if (structure.block_annotations) {
+            for (const key of Object.keys(structure.block_annotations))
+              if (key.startsWith('character:')) delete structure.block_annotations[key];
+            if (!Object.keys(structure.block_annotations).length)
+              delete structure.block_annotations;
+          }
+          structure.characters = (source.prompt_structure?.characters || []).map((character) => {
+            const id = crypto.randomUUID();
+            const cell = source.params.positions[character.id];
+            if (cell) positions[id] = cell;
+            return { ...character, id };
+          });
+          project.params = { ...project.params, positions };
+        }
+        if (parts.has('params')) {
+          const patch = {
+            ...source.params,
+            positions: project.params.positions,
+            aiPositions: parts.has('characters')
+              ? source.params.aiPositions
+              : project.params.aiPositions,
+          };
+          const { notes: changes, ...fields } = applyParameterPatch(
+            patch.model === project.params.model
+              ? project
+              : services.database.vibeLibrary.refresh(project),
+            patch,
+            input.dropReferences,
+            services.database.vibeLibrary,
+          );
+          project = { ...project, ...fields };
+          notes.push(...changes);
+        }
+      }
+      if (parts.has('size'))
+        project.metadata = {
+          ...project.metadata,
+          ...normalizePromptSize(metadata.width, metadata.height),
+        };
+      const undoId = crypto.randomUUID();
+      return { ...(await saveEdit(current, project, undoId)), undoId, notes };
+    },
     'block.set-text': (input) =>
       edit(input, (doc) => {
         const { si, section } = locate(doc, input);
@@ -560,21 +643,26 @@ export async function createCommands(services) {
       }
       services.database.refreshGeneratedCards();
       emit({ libraryChanged: true });
+      const names = new Map();
+      for (const t of session.tabs) if (!names.has(t.workId)) names.set(t.workId, t.displayName);
+      const branches = new Map();
       const versions = removed.map(
-        (/** @type {import("../../src/shared/generation").WorkVersion} */ v) => ({
-          workName:
-            session.tabs.find((t) => t.workId === v.workId)?.displayName ||
-            services.database.versions.work(v.workId)?.origin.name ||
-            '',
-          number: v.number,
-          branchName: v.branchName,
-          lastOfBranch: !services.database.versions
-            .list(v.workId)
-            .some(
-              (/** @type {import("../../src/shared/generation").WorkVersion} */ other) =>
-                other.branchNumber === v.branchNumber,
-            ),
-        }),
+        (/** @type {import("../../src/shared/generation").WorkVersion} */ v) => {
+          if (!branches.has(v.workId)) {
+            branches.set(
+              v.workId,
+              new Set(services.database.versions.list(v.workId).map((other) => other.branchNumber)),
+            );
+            if (!names.get(v.workId))
+              names.set(v.workId, services.database.versions.work(v.workId)?.origin.name || '');
+          }
+          return {
+            workName: names.get(v.workId),
+            number: v.number,
+            branchName: v.branchName,
+            lastOfBranch: !branches.get(v.workId).has(v.branchNumber),
+          };
+        },
       );
       return {
         ids: input.ids,
@@ -585,8 +673,7 @@ export async function createCommands(services) {
         originsOf: services.database.versions
           .originsOf(results.success)
           .map(
-            (/** @type {{workId:string,name:string}} */ w) =>
-              session.tabs.find((t) => t.workId === w.workId)?.displayName || w.name || '',
+            (/** @type {{workId:string,name:string}} */ w) => names.get(w.workId) || w.name || '',
           ),
       };
     },
@@ -651,6 +738,27 @@ export async function createCommands(services) {
         items: updated.filter(Boolean),
         revision: store.revision(),
       };
+    },
+    'collection.create': ({ collection: request }) => {
+      try {
+        const collection = services.database.createCollection({
+          ...request,
+          id: crypto.randomUUID(),
+        });
+        emit({ libraryChanged: true });
+        return { ok: true, collection };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    },
+    'collection.update': ({ id, patch }) => {
+      try {
+        const collection = services.database.updateCollection(id, patch);
+        emit({ libraryChanged: true });
+        return { ok: true, collection };
+      } catch (error) {
+        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
     },
     'collection.list': () => ({
       items: services.database.listCollections(),
@@ -733,7 +841,7 @@ export async function createCommands(services) {
     emit,
     retained,
   });
-  const trashMaintenance = createTrashMaintenance({ services, emit });
+  const trashMaintenance = createTrashMaintenance({ services, emit, exclusive: store.exclusive });
   const random = randomCommands({ services, store, tab, edit, locate, unlocked, emit });
   services.startupPhase?.('queue-recovery');
   await generation.ready?.();
@@ -751,6 +859,7 @@ export async function createCommands(services) {
       locate,
       revision,
       renamePool: random['material.pool.rename'],
+      emit,
     }),
     random,
     parameterCommands({ services, tab, edit, revision, unlocked }),
@@ -781,6 +890,17 @@ export async function createCommands(services) {
   /** @param {string} name @param {unknown} input @param {'ui'|'agent'} [origin] @param {Electron.WebContents} [sender] @returns {Promise<import('../../src/shared/commands').CommandResult<unknown>>} */
   async function dispatch(name, input = {}, origin = 'agent', sender) {
     try {
+      const gated =
+        origin === 'agent' &&
+        commandRegistry[/** @type {Name} */ (name)]?.agentGate === 'queueControl';
+      const checkQueuePermission = () => {
+        if (gated && services.preferences?.generationSettings().agentQueueControl !== true)
+          throw new CommandError(
+            'forbidden',
+            'Agent 管理队列未开启：请在「设置 → Agent」中打开「允许 Agent 管理队列」',
+          );
+      };
+      checkQueuePermission();
       const key = validateCommand(name, input, origin),
         def = commandRegistry[key];
       await services.beforeCommand?.(key);
@@ -789,6 +909,8 @@ export async function createCommands(services) {
       if (origin === 'agent' || key === 'workbench.list' || key === 'workbench.get')
         await services.prepareUI?.();
       const run = async () => {
+        // The user may revoke access while the renderer prepares for an Agent command.
+        checkQueuePermission();
         const handler = /** @type {(value:unknown,caller:Caller)=>unknown} */ (
           services.handlers?.[key] || handlers[key]
         );
@@ -799,7 +921,9 @@ export async function createCommands(services) {
         };
       };
       return await originContext.run(origin, () =>
-        def.mutation || key === 'workbench.session' ? store.exclusive(run) : run(),
+        def.mutation || ['workbench.session', 'trash.delete-permanently'].includes(key)
+          ? store.exclusive(run)
+          : run(),
       );
     } catch (error) {
       if (error instanceof CommandError)

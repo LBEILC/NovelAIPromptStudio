@@ -1,8 +1,7 @@
 import fs from 'node:fs/promises';
 import sharp from 'sharp';
-import { crc32 } from 'node:zlib';
 import { buildInpaint } from './inpaint.js';
-import { readNovelAIMetadata } from './metadata.js';
+import { appendPngText, readNovelAIMetadata } from './metadata.js';
 import {
   EMPTY_EDGES,
   outpaintBlocks,
@@ -129,14 +128,5 @@ export async function restoreOutpaintMetadata(source, pixels) {
   const bytes = await read(source);
   const metadata = await readNovelAIMetadata('', bytes);
   const text = JSON.parse(metadata.extra_json).pngText;
-  const chunks = Object.entries(text).map(([key, value]) => {
-    const content = Buffer.from(`${key}\0\0\0\0\0${value}`, 'utf8');
-    const body = Buffer.concat([Buffer.from('iTXt'), content]);
-    const length = Buffer.alloc(4),
-      checksum = Buffer.alloc(4);
-    length.writeUInt32BE(content.length);
-    checksum.writeUInt32BE(crc32(body));
-    return Buffer.concat([length, body, checksum]);
-  });
-  return Buffer.concat([pixels.subarray(0, -12), ...chunks, pixels.subarray(-12)]);
+  return appendPngText(pixels, text);
 }

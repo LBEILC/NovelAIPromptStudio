@@ -161,6 +161,23 @@ it('renames references in every open draft, preserves history and enforces agent
     (await call('workbench.get', { tabId })).document.scopes[0].blocks[0].syntaxNote,
   ).toContain('找不到随机池');
   expect(service.state.requests).toHaveLength(1);
+  expect((await call('material.trash.list')).items).toContainEqual(
+    expect.objectContaining({ id: pool.id, deletedBy: 'agent' }),
+  );
+  expect(await call('material.restore', { ids: [pool.id] }, 'agent')).toEqual({
+    items: [{ id: pool.id, kind: 'pool', name: '动作池' }],
+  });
+  expect((await wait((await call('generate.start', { tabId, count: 1 })).id)).state).toBe(
+    'completed',
+  );
+  await call('material.pool.delete', { id: pool.id }, 'agent');
+  await makePool('动作池');
+  expect(await call('material.restore', { ids: [pool.id] }, 'agent')).toEqual({
+    items: [{ id: pool.id, kind: 'pool', name: '动作池 2', renamedFrom: '动作池' }],
+  });
+  expect((await call('workbench.get', { tabId })).tab.project.metadata.prompt_raw).toBe(
+    '__动作池*2r__',
+  );
 });
 it('keeps four draws in one version, stores per-image results and applies exactly the selected draw', async () => {
   await makePool('Action', Array.from({ length: 50 }, (_, i) => `synthetic tag ${i}`).join('\n'));
@@ -234,7 +251,7 @@ it.each(['img2img', 'enhance', 'upscale', 'inpaint', 'outpaint'])(
   async (kind) => {
     await makePool();
     // 源版本带随机块；生成后草稿再改一处。增强、放大用源版本自己的提示词（2.34），
-    // 局部重绘用草稿发、快照仍是源版本的（2.35），图生图、扩图用草稿
+    // 局部重绘、图生图和扩图保存草稿模板，每张图记录实际抽取结果
     await call('prompt.set', { tabId, scope: 'base:prompt', text: '__Action*2__' });
     const first = await call('generate.start', { tabId, count: 1 });
     const generated = await wait(first.id);
@@ -263,9 +280,7 @@ it.each(['img2img', 'enhance', 'upscale', 'inpaint', 'outpaint'])(
     const finished = await wait(job.id);
     expect(finished.error || finished.state).toBe('completed');
     const version = database.versions.get(finished.versionId);
-    expect(version.project.metadata.prompt_raw).toBe(
-      own || kind === 'inpaint' ? '__Action*2__' : draft,
-    );
+    expect(version.project.metadata.prompt_raw).toBe(own ? '__Action*2__' : draft);
     if (kind === 'inpaint') expect(version.operation.prompt.metadata.prompt_raw).toBe(draft);
     const record = version.images[0].random;
     expect(record.blocks[0].entries).toHaveLength(2);
@@ -274,10 +289,18 @@ it.each(['img2img', 'enhance', 'upscale', 'inpaint', 'outpaint'])(
       expect(sent).toContain(record.blocks[0].text);
       if (own) expect(sent).not.toContain('synthetic draft edit');
       else expect(sent).toContain('synthetic draft edit');
-      if (kind !== 'inpaint')
-        expect(database.loadProject(finished.images[0]).metadata.prompt_raw).toContain(
-          record.blocks[0].text,
-        );
+      expect(database.loadProject(finished.images[0]).metadata.prompt_raw).toContain(
+        record.blocks[0].text,
+      );
+      if (kind === 'inpaint') {
+        expect(database.loadProject(finished.images[0]).metadata.prompt_raw).toBe(sent);
+        const applied = await call('version.apply-random', {
+          tabId,
+          versionId: version.id,
+          imageId: finished.images[0],
+        });
+        expect(applied.applied).toBe(1);
+      }
     }
   },
 );

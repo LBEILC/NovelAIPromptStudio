@@ -4,6 +4,7 @@ import { useNotifications } from '../kit/toast';
 import { writeClipboardText } from '../lib/clipboard';
 import { invokeUI } from '../lib/commands';
 import type { AgentSkills } from '../shared/commands';
+import { useGeneration } from '../state/generation';
 import { GenerationPreferences } from './accountSection';
 import { Row, SetPage, errorText } from './parts';
 import { Fail } from './sectionShared';
@@ -28,6 +29,7 @@ const SKILL_TARGETS: Record<SkillTarget, string> = {
 
 export function Agent() {
   const notify = useNotifications();
+  const queueControl = !!useGeneration().settings.agentQueueControl;
   const [setup, setSetup] = useState<AgentSetup | null>(null);
   const [installedNow, setInstalledNow] = useState(false);
   const [version, setVersion] = useState('');
@@ -240,8 +242,9 @@ export function Agent() {
       <Row
         title="Agent 的权限"
         help={[
-          '读取提示词和参数、修改工作台、搜索和整理图片库、修改翻译词典、添加生成任务',
-          '无法永久删除图片、修改设置或读取任何密钥',
+          `读取提示词和参数、修改工作台、搜索和整理图片库与素材、修改翻译词典、添加生成任务${queueControl ? '、管理生成队列' : ''}`,
+          '可以重命名，也可以将图片、素材和 Vibe 移入回收站或从回收站恢复',
+          '无法永久删除、清空回收站、删除收藏集、修改设置或读取任何密钥',
         ]}
       />
       <GenerationPreferences agent />

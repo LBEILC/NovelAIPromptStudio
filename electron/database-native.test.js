@@ -135,6 +135,7 @@ describe('native engine upgrade', () => {
             'removed_originals',
             'saved_works',
             'detached_images_undo',
+            'detached_image_purges',
             'deleted_versions',
             'deferred_version_prunes',
             'work_sequences',
@@ -160,6 +161,7 @@ describe('native engine upgrade', () => {
                       'prompt_fingerprints_version',
                       'generation_versions_v1',
                       'materials_v1',
+                      'materials_trash_v1',
                       'work_originals_v1',
                       'saved_works_v1',
                     ].includes(row.key),
@@ -192,6 +194,7 @@ describe('native engine upgrade', () => {
           .sort(),
       ).toEqual([
         'studio.pre-generation-versions.sqlite',
+        'studio.pre-materials-trash.sqlite',
         'studio.pre-materials.sqlite',
         'studio.pre-node-sqlite.sqlite',
         'studio.pre-phase2.sqlite',

@@ -1,3 +1,4 @@
+import { compactDetachedPurges, createProjectPurge } from './projectPurge.js';
 import { createWorkSharing } from './workSharing.js';
 import { createVersionCache } from './versionCache.js';
 import fs from 'node:fs';
@@ -123,6 +124,8 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
     CREATE TABLE IF NOT EXISTS work_sequences (work_id TEXT PRIMARY KEY, version INTEGER NOT NULL, branch INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS work_activity (work_id TEXT PRIMARY KEY, used_at INTEGER NOT NULL, version_id TEXT);
     CREATE TABLE IF NOT EXISTS work_file_signatures (work_id TEXT PRIMARY KEY, signature_json TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_projects_image_path ON projects(image_path);
+    CREATE INDEX IF NOT EXISTS idx_work_versions_parent ON work_versions(parent_id);
     CREATE INDEX IF NOT EXISTS idx_works_origin_digest ON works(json_extract(origin_json,'$.fileSignature.sha256'));
     CREATE INDEX IF NOT EXISTS idx_works_origin_image ON works(json_extract(origin_json,'$.id'));
     CREATE INDEX IF NOT EXISTS idx_works_origin_path ON works(json_extract(origin_json,'$.image_path'));
@@ -145,19 +148,33 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
     const image = originalImage(project);
     return image ? (image.deleted_at ? 'trashed' : 'library') : 'file';
   };
-  const originsOf = (ids) =>
-    connection
-      .prepare('SELECT id,origin_json FROM works')
-      .all()
-      .filter((w) => {
-        const original = JSON.parse(w.origin_json);
-        return (
-          !original.blank &&
-          ids.includes(originalImage(original)?.id || original.id) &&
-          originState(w.id, original) !== 'removed'
-        );
-      })
-      .map((w) => ({ workId: w.id, name: JSON.parse(w.origin_json).name }));
+  function* workOrigins() {
+    const byId = new Set();
+    const byPath = new Map();
+    for (const row of connection
+      .prepare('SELECT id,image_path FROM projects ORDER BY rowid')
+      .iterate()) {
+      byId.add(row.id);
+      if (row.image_path && !byPath.has(row.image_path)) byPath.set(row.image_path, row.id);
+    }
+    for (const row of connection
+      .prepare(
+        `SELECT id AS workId, json_extract(origin_json,'$.id') AS id,
+      json_extract(origin_json,'$.image_path') AS path, json_extract(origin_json,'$.name') AS name
+      FROM works w WHERE json_extract(origin_json,'$.blank') IS NOT 1
+      AND NOT EXISTS (SELECT 1 FROM removed_originals r WHERE r.work_id=w.id) ORDER BY w.rowid`,
+      )
+      .iterate()) {
+      const id = byId.has(row.id) ? row.id : byPath.get(row.path) || row.id;
+      yield { id, workId: row.workId, name: row.name };
+    }
+  }
+  const originsOf = (ids) => {
+    const selected = new Set(ids);
+    return [...workOrigins()]
+      .filter((w) => selected.has(w.id))
+      .map(({ workId, name }) => ({ workId, name }));
+  };
   const branchName = connection.prepare('SELECT name FROM work_branch_names WHERE branch_id=?');
   const imageQuery = `SELECT vi.*, p.deleted_at, vr.variant, rr.record_json
     FROM version_images vi LEFT JOIN projects p ON p.id=vi.project_id
@@ -180,7 +197,7 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
     const snapshot = JSON.parse(row.snapshot_json);
     return {
       ...(!row.parent_id ? { originState: originState(row.work_id, snapshot) } : {}),
-      isStart: row.number === 0,
+      isStart: row.number === 0 && !!snapshot.blank,
       id: row.id,
       workId: row.work_id,
       parentId: row.parent_id,
@@ -281,10 +298,11 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
       throw error;
     }
   }
-  function restoreAncestors(id) {
+  function restoreAncestors(id, visited = new Set()) {
     const start = id;
     while (id) {
-      const v = getAny(id);
+      if (id !== start && visited.has(id)) break;
+      const v = connection.prepare('SELECT parent_id FROM work_versions WHERE id=?').get(id);
       if (!v) break;
       const deletion = connection
         .prepare(
@@ -296,7 +314,8 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
       if (id === start || !only)
         connection.prepare('DELETE FROM deleted_versions WHERE version_id=?').run(id);
       if (id === start && only && !automatic) return;
-      id = v.parentId;
+      visited.add(id);
+      id = v.parent_id;
     }
   }
   function trashImages(rows) {
@@ -331,7 +350,7 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
       const rows = connection
         .prepare(
           `SELECT work_id, COUNT(*) AS total FROM work_versions
-        WHERE work_id IN (SELECT value FROM json_each(?)) AND number <> 0
+        WHERE work_id IN (SELECT value FROM json_each(?)) AND (number <> 0 OR json_extract(snapshot_json,'$.blank') IS NOT 1)
         AND id NOT IN (SELECT version_id FROM deleted_versions) GROUP BY work_id`,
         )
         .all(JSON.stringify(workIds));
@@ -341,7 +360,9 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
       if (!workId) return 0;
       return connection
         .prepare(
-          'SELECT count(*) AS total FROM work_versions WHERE work_id=? AND number<>0 AND id NOT IN (SELECT version_id FROM deleted_versions)',
+          `SELECT count(*) AS total FROM work_versions WHERE work_id=?
+           AND (number <> 0 OR json_extract(snapshot_json,'$.blank') IS NOT 1)
+           AND id NOT IN (SELECT version_id FROM deleted_versions)`,
         )
         .get(workId).total;
     },
@@ -376,10 +397,12 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
     maskIds() {
       return new Set(
         connection
-          .prepare('SELECT snapshot_json FROM work_versions')
+          .prepare(
+            `SELECT DISTINCT json_extract(snapshot_json,'$.operation.maskId') AS mask_id
+        FROM work_versions WHERE length(mask_id)=64 AND mask_id NOT GLOB '*[^0-9a-f]*'`,
+          )
           .all()
-          .map((row) => JSON.parse(row.snapshot_json).operation?.maskId)
-          .filter((id) => /^[a-f0-9]{64}$/.test(id)),
+          .map((row) => row.mask_id),
       );
     },
     *referencedPaths({ includeThumbnails = true } = {}) {
@@ -412,6 +435,7 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
         if (!root || root.parentId || root.project.blank) return;
         const fields = {
           autoSaveOriginal: false,
+          ...(root.project.id !== image.id ? { savedFromId: root.project.id } : {}),
           id: image.id,
           image_path: image.image_path,
           thumbnail_path: image.thumbnail_path,
@@ -592,20 +616,33 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
     pruneImages(projectIds, deferredIds = []) {
       return atomic(() => {
         const removed = [];
-        const pending = projectIds.flatMap((id) =>
-          connection
-            .prepare('SELECT version_id FROM version_images WHERE project_id=?')
-            .all(id)
-            .map((row) => row.version_id),
-        );
+        const pending = connection
+          .prepare(
+            `SELECT version_id FROM json_each(?) ids CROSS JOIN version_images i ON i.project_id=ids.value ORDER BY ids.key,i.rowid`,
+          )
+          .all(JSON.stringify(projectIds))
+          .map((row) => row.version_id);
         pending.push(...deferredIds);
-        const directlyAffected = new Set(pending);
-        while (pending.length) {
-          const v = get(pending.pop());
+        // Match the original stack order while visiting each directly affected version once.
+        const queue = [...new Set(pending.reverse())].reverse();
+        const visibleChild = connection.prepare(`WITH RECURSIVE children(id) AS (
+          SELECT id FROM work_versions WHERE parent_id=? UNION ALL
+          SELECT c.id FROM children p JOIN deleted_versions d ON d.version_id=p.id JOIN work_versions c ON c.parent_id=p.id)
+          SELECT 1 FROM children WHERE id NOT IN (SELECT version_id FROM deleted_versions) LIMIT 1`);
+        const directlyAffected = new Set(queue);
+        while (queue.length) {
+          const id = queue.pop();
+          if (
+            !connection
+              .prepare('SELECT 1 FROM work_versions WHERE id=? AND parent_id IS NOT NULL')
+              .get(id)
+          )
+            continue;
+          const v = get(id);
           if (
             !v?.parentId ||
             v.images.some((i) => !i.deleted) ||
-            (!directlyAffected.has(v.id) && list(v.workId).some((child) => child.parentId === v.id))
+            (!directlyAffected.has(v.id) && visibleChild.get(v.id))
           )
             continue;
           if (activeVersions.has(v.id)) {
@@ -622,7 +659,7 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
               .run(token, JSON.stringify({ only: true, automatic: true }));
           connection.prepare('INSERT INTO deleted_versions VALUES (?,?)').run(v.id, token);
           removed.push(v);
-          pending.push(v.parentId);
+          queue.push(v.parentId);
         }
         return removed;
       });
@@ -667,45 +704,26 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
         return true;
       });
     },
-    restoreImage(projectId) {
+    restoreImages(projectIds) {
+      const visited = new Set();
       for (const row of connection
-        .prepare('SELECT version_id FROM version_images WHERE project_id=?')
-        .all(projectId))
-        restoreAncestors(row.version_id);
+        .prepare(
+          `SELECT version_id FROM json_each(?) ids CROSS JOIN version_images i ON i.project_id=ids.value ORDER BY ids.key,i.rowid`,
+        )
+        .all(JSON.stringify(projectIds)))
+        restoreAncestors(row.version_id, visited);
     },
+    createProjectPurge() {
+      atomic(() => compactDetachedPurges(connection));
+      return createProjectPurge(connection, workOrigins());
+    },
+    finishProjectPurge: (limit) => atomic(() => compactDetachedPurges(connection, limit)),
     purgeImage(projectId) {
-      for (const work of originsOf([projectId]))
-        connection.prepare('INSERT OR IGNORE INTO removed_originals VALUES (?)').run(work.workId);
-      connection
-        .prepare(
-          'DELETE FROM version_image_random WHERE image_id IN (SELECT id FROM version_images WHERE project_id=?)',
-        )
-        .run(projectId);
-      connection.prepare('DELETE FROM version_images WHERE project_id=?').run(projectId);
-      connection
-        .prepare(
-          'DELETE FROM version_image_variants WHERE image_id NOT IN (SELECT id FROM version_images)',
-        )
-        .run();
-      // Retain detached image targets so deleting another image cannot invalidate
-      // their undo records. Keeping each target also retains its ancestors.
-      // Remove empty deleted leaves, then their empty ancestors. Active versions are retained.
-      let rows;
-      do {
-        rows = connection
-          .prepare(
-            `SELECT v.id FROM work_versions v JOIN deleted_versions d ON d.version_id=v.id
-          WHERE NOT EXISTS (SELECT 1 FROM version_images i WHERE i.version_id=v.id)
-          AND NOT EXISTS (SELECT 1 FROM detached_images_undo u, json_each(u.payload, '$.rows') r
-            WHERE json_extract(r.value, '$.version_id')=v.id)
-          AND NOT EXISTS (SELECT 1 FROM work_versions child WHERE child.parent_id=v.id)`,
-          )
-          .all();
-        for (const row of rows) {
-          connection.prepare('DELETE FROM work_versions WHERE id=?').run(row.id);
-          connection.prepare('DELETE FROM deleted_versions WHERE version_id=?').run(row.id);
-        }
-      } while (rows.length);
+      return atomic(() => {
+        const masks = this.createProjectPurge()([projectId]);
+        this.finishProjectPurge();
+        return masks;
+      });
     },
     derived: (id) =>
       connection
@@ -745,11 +763,13 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
         return first && get(first.id);
       }
       return atomic(() => {
+        // A new work can start from another work's snapshot. Its alias is local to that work.
+        const { savedFromId, ...origin } = original;
         const id = crypto.randomUUID(),
           time = new Date().toISOString();
         connection
           .prepare('INSERT INTO works VALUES (?,?,?,?)')
-          .run(workId, JSON.stringify(original), JSON.stringify(source), time);
+          .run(workId, JSON.stringify(origin), JSON.stringify(source), time);
         connection
           .prepare('INSERT INTO work_versions VALUES (?,?,?,?,?,?,?,?,?)')
           .run(
@@ -759,7 +779,7 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
             original.blank ? 0 : 1,
             id,
             0,
-            JSON.stringify(original),
+            JSON.stringify(origin),
             'user',
             time,
           );
@@ -805,10 +825,22 @@ export function createVersionStore(connection, hydrate = hydrateParameters, exte
         if (!target) {
           const versions = list(workId),
             children = versions.filter((v) => v.parentId === parent.id);
-          const id = crypto.randomUUID(),
-            number =
-              connection.prepare('SELECT version FROM work_sequences WHERE work_id=?').get(workId)
-                .version + 1;
+          const id = crypto.randomUUID();
+          const last = connection
+            .prepare('SELECT version FROM work_sequences WHERE work_id=?')
+            .get(workId).version;
+          // Directly repainting an imported original starts at version 1. Reserve 0 for
+          // the original only while it has no generated images or previously assigned children.
+          const firstRepaint =
+            last === 1 &&
+            !parent.parentId &&
+            parent.number === 1 &&
+            parent.project.savedFromId &&
+            !parent.images.length &&
+            ['inpaint', 'outpaint'].includes(operation?.kind);
+          if (firstRepaint)
+            connection.prepare('UPDATE work_versions SET number=0 WHERE id=?').run(parent.id);
+          const number = firstRepaint ? 1 : last + 1;
           const branchNumber = children.length
             ? connection.prepare('SELECT branch FROM work_sequences WHERE work_id=?').get(workId)
                 .branch + 1

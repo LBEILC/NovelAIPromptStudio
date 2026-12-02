@@ -85,8 +85,24 @@ it('imports files and bundle members independently and reuses their original enc
   expect(commands['vibe.rename']({ id: first.id, name: ' renamed ' }).item.name).toBe('renamed');
   expect(() => commands['vibe.rename']({ id: first.id, name: ' ' })).toThrow();
   expect(library.list().map((v) => v.id)).toEqual([imageId, second.id, first.id]);
-  expect(commands['vibe.delete']({ id: first.id })).toEqual({});
+  expect(commands['vibe.delete']({ id: first.id }, { source: 'agent' })).toEqual({});
   expect(library.get(first.id)).toBeNull();
+  expect(library.trashList()).toEqual([
+    expect.objectContaining({
+      id: first.id,
+      name: 'renamed',
+      deletedBy: 'agent',
+      kind: 'vibe',
+      vibe: { thumbnail: null, models: [model] },
+    }),
+  ]);
+  expect((await commands['vibe.import']({ paths: [single] })).items).toEqual([]);
+  library.restore(first.id);
+  expect(library.get(first.id)).toEqual({ ...first, name: 'renamed' });
+  expect(
+    await library.resolve({ libraryId: first.id, information: 0.7 }, model, encode),
+  ).toMatchObject({ encoding: encoded(1) });
+  expect(encode).not.toHaveBeenCalled();
   expect(library.get(second.id)).toBeTruthy();
 });
 
@@ -170,4 +186,34 @@ it('joins multiple encoding variants to their library image and lists metadata-o
       sources,
     },
   ]);
+});
+
+it('excludes a trashed image from paid encoding cache without overwriting its recoverable variants', async () => {
+  const bytes = await sharp({ create: { width: 4, height: 4, channels: 3, background: '#123456' } })
+    .png()
+    .toBuffer();
+  const image = (await sharp(bytes).rotate().removeAlpha().png().toBuffer()).toString('base64');
+  const doc = {
+    ...document(8),
+    type: 'image',
+    image,
+    id: fingerprintVibe(image),
+    thumbnail: 'data:image/png;base64,' + image,
+  };
+  doc.encodings['v4-5full'].known = {
+    encoding: encoded(8),
+    params: { information_extracted: 0.5 },
+  };
+  library.save(doc);
+  library.trash(doc.id, 'ui');
+  const ref = { libraryId: doc.id, thumbnail: doc.thumbnail, information: 0.5, name: 'synthetic' };
+  expect(await library.resolve(ref, model)).toMatchObject({ pending: true });
+  const encode = vi.fn().mockResolvedValue(encoded(9));
+  expect(await library.resolve(ref, model, encode)).toEqual({ encoding: encoded(9) });
+  expect(encode).toHaveBeenCalledOnce();
+  expect(library.get(doc.id)).toBeNull();
+  library.restore(doc.id);
+  expect(library.get(doc.id)).toEqual(doc);
+  expect(await library.resolve(ref, model, encode)).toMatchObject({ encoding: encoded(8) });
+  expect(encode).toHaveBeenCalledOnce();
 });

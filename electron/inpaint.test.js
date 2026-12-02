@@ -5,7 +5,10 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { buildImageOperation, estimateImageOperation } from './imageOperations.js';
 import { compositeInpaint, prepareInpaintMask } from './inpaint.js';
-import { createBlankProject } from './workbench.js';
+import { crc32 } from 'node:zlib';
+import { readNovelAIMetadata } from './metadata.js';
+import { createStealthImage } from './fixtures/stealthImage.js';
+import { createBlankProject, readWorkbenchImage } from './workbench.js';
 import { validateGenerationRequest } from './generation.js';
 import { createWorkbenchFixtures } from './acceptance/workbenchFixtures.js';
 
@@ -225,10 +228,10 @@ it('prices actual mapped models and strength, including Medium and Opus', () => 
     model: 'nai-diffusion-5-full-medium-inpainting',
     parameters: { ...request.parameters, steps: 14 },
   };
-  expect(estimateImageOperation(medium, null).anlas).toBe(18);
+  expect(estimateImageOperation(medium, null).anlas).toBe(15);
 });
 
-it('composites only feathered pixels, preserves source text chunks and full dimensions', async () => {
+it('composites only feathered pixels, retains unchanged prompts and full dimensions with a metadata-free response', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'inpaint-composite-'));
   try {
     const [source] = await createWorkbenchFixtures(directory, {
@@ -243,7 +246,15 @@ it('composites only feathered pixels, preserves source text chunks and full dime
       .png()
       .toBuffer();
     const operation = { rect, generated: { width: 1024, height: 1024 } };
-    const result = await compositeInpaint(source, generated, operation, mask);
+    const draft = await readWorkbenchImage(source);
+    const { request } = await buildImageOperation(
+      draft,
+      source,
+      { ...operation, kind: 'inpaint' },
+      {},
+      { mask },
+    );
+    const result = await compositeInpaint(source, generated, operation, mask, request, 21);
     const before = await sharp(source).ensureAlpha().raw().toBuffer();
     const after = await sharp(result).ensureAlpha().raw().toBuffer();
     expect(await sharp(result).metadata()).toMatchObject({ width: 1024, height: 1024 });
@@ -257,17 +268,11 @@ it('composites only feathered pixels, preserves source text chunks and full dime
     expect(after.subarray((512 * 1024 + 512) * 4, (512 * 1024 + 512) * 4 + 4)).toEqual(
       Buffer.from([238, 85, 51, 255]),
     );
-    const textChunks = (bytes) => {
-      const list = [];
-      for (let i = 8; i + 12 <= bytes.length; ) {
-        const length = bytes.readUInt32BE(i);
-        if (['tEXt', 'zTXt', 'iTXt'].includes(bytes.toString('ascii', i + 4, i + 8)))
-          list.push(bytes.subarray(i, i + length + 12));
-        i += length + 12;
-      }
-      return list;
-    };
-    expect(textChunks(result)).toEqual(textChunks(await fs.readFile(source)));
+    expect(await readNovelAIMetadata('', result)).toMatchObject({
+      prompt_raw: 'synthetic original',
+      negative_prompt: draft.metadata.negative_prompt,
+      seed: '21',
+    });
     await expect(compositeInpaint(source, Buffer.from('not png'), operation, mask)).rejects.toThrow(
       '不是 PNG',
     );
@@ -283,3 +288,109 @@ it('composites only feathered pixels, preserves source text chunks and full dime
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+it.each(['jpeg', 'stealth'])(
+  'writes edited captions and valid full-canvas metadata for a %s source',
+  async (format) => {
+    const source =
+      format === 'stealth'
+        ? await createStealthImage({ Comment: JSON.stringify({ prompt: 'old subject' }) })
+            .png()
+            .toBuffer()
+        : await sharp({ create: { width: 160, height: 128, channels: 3, background: '#123456' } })
+            .jpeg()
+            .toBuffer();
+    const generated = await createStealthImage({
+      Software: 'Synthetic studio',
+      Comment: JSON.stringify({
+        prompt: 'partial response',
+        width: 160,
+        height: 128,
+        steps: 17,
+      }),
+    })
+      .png()
+      .toBuffer();
+    const rect = { x: 80, y: 32, width: 64, height: 64 };
+    const preciseCenter = { x: 0.2371, y: 0.6842 };
+    const operation = {
+      rect,
+      generated: { width: 160, height: 128 },
+      prompt: {
+        prompt_structure: { characters: [{ id: 'actor' }] },
+        params: { positions: { actor: format === 'jpeg' ? 'A1' : preciseCenter } },
+      },
+    };
+    const caption = (base, character) => ({
+      caption: {
+        base_caption: base,
+        char_captions: [{ char_caption: character, centers: [{ x: 0, y: 0 }] }],
+      },
+    });
+    const request = {
+      input: '新的场景',
+      model: 'nai-diffusion-5-full-inpainting',
+      parameters: {
+        negative_prompt: 'new defect',
+        v4_prompt: caption('新的场景', 'new actor'),
+        v4_negative_prompt: caption('new defect', 'actor defect'),
+      },
+    };
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'inpaint-metadata-'));
+    try {
+      const file = path.join(directory, 'source.' + (format === 'jpeg' ? 'jpg' : 'png'));
+      // A larger source makes the generated dimensions visibly different after compositing.
+      const sourceBytes =
+        format === 'jpeg'
+          ? await sharp(source).resize(256, 192, { fit: 'fill' }).jpeg().toBuffer()
+          : source;
+      await fs.writeFile(file, sourceBytes);
+      const size = await sharp(sourceBytes).metadata();
+      const output = await compositeInpaint(
+        file,
+        generated,
+        operation,
+        await maskPng(64, 64),
+        request,
+        42,
+      );
+      const recovered = await readNovelAIMetadata('', output);
+      expect(recovered).toMatchObject({
+        width: size.width,
+        height: size.height,
+        prompt_raw: request.input,
+        negative_prompt: 'new defect',
+        prompt_structure_raw: {
+          characters: [
+            {
+              prompt_raw: 'new actor',
+              undesired_raw: 'actor defect',
+              center: format === 'jpeg' ? { x: 0.1, y: 0.1 } : preciseCenter,
+            },
+          ],
+        },
+      });
+      const { pngText } = JSON.parse(recovered.extra_json);
+      expect(pngText).toMatchObject({ Description: request.input, Software: 'Synthetic studio' });
+      expect(JSON.parse(pngText.Comment)).toMatchObject({
+        prompt: request.input,
+        uc: 'new defect',
+        width: size.width,
+        height: size.height,
+        seed: 42,
+        steps: 17,
+      });
+      for (let pos = 8; pos < output.length; ) {
+        const end = pos + 8 + output.readUInt32BE(pos);
+        expect(output.readUInt32BE(end)).toBe(crc32(output.subarray(pos + 4, end)));
+        pos = end + 4;
+      }
+      if (format === 'stealth') {
+        const pixelsOnly = await sharp(output).png().toBuffer();
+        expect((await readNovelAIMetadata('', pixelsOnly)).prompt_raw).toBe('');
+      }
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  },
+);

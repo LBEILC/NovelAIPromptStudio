@@ -218,7 +218,7 @@ export async function automaticAndVibeChecks({ h, mode, doubles }) {
   });
   for (let i = 0; i < files.length; i++) {
     doubles.selections.push({ canceled: false, filePaths: [files[i]] });
-    await click('打开图片', 'document.querySelector(".tb")');
+    await click('打开图片', 'document.querySelector(".empty")');
     await wait('!!document.querySelector(".col.prompt")');
     if (i === 0) {
       await check(
