@@ -393,6 +393,9 @@ export function usePromptDrag({
     };
     const up = () => {
       if (!marqRef.current) return;
+      stopMarqScroll.current?.();
+      stopMarqScroll.current = null;
+      if (marqRef.current.on) update();
       if (!marqRef.current.on && selected.length && !marqRef.current.base.length) setSelected([]);
       if (marqRef.current.on) {
         const swallow = (ev: MouseEvent) => {
@@ -403,8 +406,6 @@ export function usePromptDrag({
         setTimeout(() => removeEventListener('click', swallow, { capture: true }), 0);
       }
       marqRef.current = null;
-      stopMarqScroll.current?.();
-      stopMarqScroll.current = null;
       setMarq(null);
       document.documentElement.classList.remove('is-dragging');
     };
