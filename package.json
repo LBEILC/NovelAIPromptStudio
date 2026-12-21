@@ -48,7 +48,7 @@
     "rehype-sanitize": "6.0.0",
     "remark-gfm": "4.0.1",
     "remixicon": "4.9.1",
-    "sharp": "0.35.3",
+    "sharp": "0.35.5",
     "yauzl": "3.4.0",
     "yazl": "3.3.1"
   },
@@ -72,7 +72,7 @@
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "typescript": "5.9.3",
-    "vite": "8.1.5",
+    "vite": "8.1.7",
     "vitest": "4.1.10",
     "wait-on": "9.0.3"
   },
